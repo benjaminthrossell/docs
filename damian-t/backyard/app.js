@@ -2,8 +2,8 @@
 // The ?v= on app.js (in index.html), model.js and data.js must be the same everywhere and change with every edit: phones keep old copies of these files otherwise.
 import * as THREE from 'three';
 import { OrbitControls } from './vendor/OrbitControls.js';
-import { NAME, DEFAULTS, OPTIONS, REGISTER, MODEL_ONLY, QUESTIONS, CHATGPT_PROMPT, fmt } from './data.js?v=2026-12-06n';
-import { build, setLook, views, measure, materials } from './model.js?v=2026-12-06n';
+import { NAME, DEFAULTS, OPTIONS, REGISTER, MODEL_ONLY, QUESTIONS, CHATGPT_PROMPT, fmt } from './data.js?v=2026-12-06o';
+import { build, setLook, views, measure, materials } from './model.js?v=2026-12-06o';
 
 const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
 const M = 0.001, V = (x, y, z) => new THREE.Vector3(x * M, z * M, -y * M);
@@ -563,7 +563,7 @@ function ui() {
 }
 
 // ---------- go ----------
-document.title = NAME; $('header h1').textContent = NAME; { const m = document.querySelector('meta[name="apple-mobile-web-app-title"]'), sp = $('#splash .st'), hs = $('#hs .sub'); if (m) m.content = NAME; if (sp) sp.innerHTML = NAME.split(' ').map((w, i) => `<span class="${i ? 'h' : 't'}">${w}</span>`).join(''); if (hs) hs.textContent = `Save ${NAME} to your home screen. It then opens like an app, full screen.`; }
+document.title = NAME; $('header h1').textContent = NAME; { const m = document.querySelector('meta[name="apple-mobile-web-app-title"]'), sp = $('#splash .st'); if (m) m.content = NAME; if (sp) sp.innerHTML = NAME.split(' ').map((w, i) => `<span class="${i ? 'h' : 't'}">${w}</span>`).join(''); }
 chrome(); rebuild(); ui(); size(); go(qs.get('view') || 'overview');
 function fromLink() { if (qs.get('at')) applyAt(qs.get('at')); else if (qs.get('cam')) { const c = qs.get('cam').split(',').map(Number); st.lens = c[6] || 26; standAt(c[0], c[1], c[2] - st.eye, [c[3], c[4], c[5]]); applyLens(); } }
 fromLink();
@@ -803,7 +803,7 @@ async function selftest() {
   { const s = solar(12, 15.5); ok('Perth sun, Dec 3:30pm: about 44° up, due west', Math.abs(s.alt - 44) < 3 && Math.abs(s.az - 269) < 4, `${s.alt.toFixed(1)}°, ${s.az.toFixed(1)}°`); const n = solar(6, 12.3); ok('Perth sun, June noon: about 35° up, north', Math.abs(n.alt - 34.6) < 2 && (n.az < 8 || n.az > 352), `${n.alt.toFixed(1)}°, ${n.az.toFixed(1)}°`); }
   click('sun-lock'); ok('Lock again locks the sun', st.sun === null && !$('#sunLocked').hidden && $('#sunOpen').hidden); click('sun-unlock');
   open('numbers'); { const d0 = delivered; click('csv'); const n = csv(); ok('numbers download', delivered >= d0 + 2 && n > REGISTER.length); click('print'); ok('Print the numbers fills the print page and prints', printed === 1 && $('#print').querySelectorAll('tr').length >= REGISTER.length + MODEL_ONLY.length + QUESTIONS.length); fillPrint(); ok('printable version has every row', $('#print').querySelectorAll('tr').length >= REGISTER.length + MODEL_ONLY.length + QUESTIONS.length); }
-  ok('page name comes from the one constant, in capitals everywhere; the header shows the cut-out mark alone', $('header h1').textContent === NAME && $('#print .pn').textContent === NAME && $('#hs .sub').textContent.includes(NAME) && $('#hs .hsn').textContent === NAME && $('header h1').getBoundingClientRect().width <= 1 && /mark-cutout\.svg$/.test($('header img').getAttribute('src')) && $('header img').alt === NAME && Math.round($('header img').getBoundingClientRect().width) === 30 && NAME === 'THROSSELL HQ' && NAME === NAME.toUpperCase() && !document.body.innerHTML.split(NAME).join('').toLowerCase().includes(NAME.toLowerCase()) && !/dad.s yard/i.test(document.body.innerHTML));
+  ok('page name comes from the one constant, in capitals everywhere; the header shows the cut-out mark alone', $('header h1').textContent === NAME && $('#print .pn').textContent === NAME && !$('#hs').textContent.includes(NAME) && $('#hs .hsn').textContent === '' && !!$('#hs .hsn img') && $('header h1').getBoundingClientRect().width <= 1 && /mark-cutout\.svg$/.test($('header img').getAttribute('src')) && $('header img').alt === NAME && Math.round($('header img').getBoundingClientRect().width) === 30 && NAME === 'THROSSELL HQ' && NAME === NAME.toUpperCase() && !document.body.innerHTML.split(NAME).join('').toLowerCase().includes(NAME.toLowerCase()) && !/dad.s yard/i.test(document.body.innerHTML));
   open('questions'); ok('questions panel lists every question', $('#qList').querySelectorAll('details').length === QUESTIONS.length && $('[data-val="questions"]').textContent === String(QUESTIONS.length)); { const d = $('#qList details'); d.querySelector('summary').click(); await wait(); ok('a question opens in place', d.open && d.querySelector('p').getBoundingClientRect().height > 0); d.querySelector('summary').click(); await wait(100);
     const d2 = $$('#qList details')[1], s2 = d2.querySelector('summary'); $('#panel').scrollTop = 30; s2.click(); await wait(250); const bk = $('.pg.on [data-back]').getBoundingClientRect(), sr = s2.getBoundingClientRect(), pr = $('#panel').getBoundingClientRect();
     ok('an opened question puts its heading whole, just under the Back row', d2.open && Math.abs(sr.top - bk.bottom) <= 1.5 && sr.bottom <= pr.bottom + 1 && Math.abs(bk.top - pr.top) <= 2, `heading ${sr.top.toFixed(1)}, Back row ends ${bk.bottom.toFixed(1)}`); s2.click(); await wait(100); }

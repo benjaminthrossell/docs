@@ -71,17 +71,17 @@ body.pre #bar,body.pre #panel,body.pre #card,body.pre header,body.hs #bar,body.h
 body.hs #bar,body.hs #panel,body.hs #card{visibility:hidden}
 #hs{position:fixed;inset:0;z-index:30;background:var(--ground);display:none;flex-direction:column;padding:calc(env(safe-area-inset-top) + 96px) 20px calc(env(safe-area-inset-bottom) + 24px);opacity:0;transition:opacity .26s ease;overflow-y:auto}
 #hs.on{display:flex}#hs.in{opacity:1}
-#hs .hsn{position:absolute;top:calc(env(safe-area-inset-top) + 16px);left:20px;display:flex;align-items:center;gap:8px;font-size:17px;font-weight:500;letter-spacing:-0.03em;word-spacing:.1em;line-height:1}
-#hs .hsn img{width:18px;height:18px;display:block}
+#hs .hsn{position:absolute;top:calc(env(safe-area-inset-top) + 16px);left:20px;line-height:0}
+#hs .hsn img{width:30px;height:30px;display:block}
 #hs .hsb{flex:1 1 auto}
-#hs .hh{text-wrap:balance;font-size:28px;font-weight:500;letter-spacing:-0.05em;line-height:1.1}
-#hs .sub{font-size:16px;line-height:1.5;margin:12px 0 0;text-wrap:balance}
-#hs .hst{font-size:19px;font-weight:500;line-height:1.6;letter-spacing:-0.01em;margin:32px 0 0;display:none;white-space:pre-line}
+#hs .hh{text-wrap:balance;font-size:32px;font-weight:500;letter-spacing:-0.04em;line-height:1.1}
+#hs .sub{font-size:17px;line-height:1.5;margin:12px 0 0;text-wrap:balance}
+#hs .hst{font-size:17px;font-weight:400;line-height:1.75;letter-spacing:0;margin:32px 0 0;display:none;white-space:pre-line}
 #hs[data-os=ios] .hst[data-os=ios],#hs[data-os=android] .hst[data-os=android]{display:block}
 #hs.can .hst[data-os=android]{display:none!important}
 #hs .hn{font-size:14px;line-height:1.5;color:var(--grey);margin:24px 0 0;text-wrap:balance}
 #hs .sfm{width:1.05em;height:.84em;vertical-align:-0.05em}
-#hs .ok{width:100%;height:48px;padding:0;border-radius:999px;border:0;background:var(--hero);color:var(--on-ink);font-weight:500;margin-top:16px;cursor:pointer}
+#hs .ok{width:100%;height:48px;padding:0;border-radius:999px;border:0;background:var(--hero);color:var(--on-ink);font-size:17px;font-weight:500;margin-top:16px;cursor:pointer}
 @media (prefers-color-scheme:dark){#splash img,#hs img{filter:invert(1)}}
 @media (min-width:900px){#splash .foot{right:auto;width:360px}}
 @media (prefers-reduced-motion:reduce){#splash p i{animation:none;opacity:1}body.pre.go #stage,body.go #ink{transition-duration:.01s!important;transition-delay:0s!important}}
@@ -215,13 +215,13 @@ details p,.nd{margin:0;padding:0 16px 12px;color:var(--grey);font-size:14px;text
 <input id="file" type="file" accept="image/*" hidden>
 <div id="toast"></div>
 <div id="splash"><img src="mark.svg" alt=""><div class="st"><span class="t">THROSSELL</span><span class="h">HQ</span></div><div class="foot"><p id="splashMsg">Dream yard loading<i>.</i><i>.</i><i>.</i></p><button id="enter" data-t="enter" hidden>Enter</button></div></div>
-<div id="hs" role="dialog" aria-modal="true" aria-labelledby="hs-h"><div class="hsn"><img src="mark.svg" alt=""><span>THROSSELL HQ</span></div><div class="hsb"><div class="hh" id="hs-h" role="heading" aria-level="2">Keep this on your phone</div><p class="sub">Save THROSSELL HQ to your home screen. It then opens like an app, full screen.</p><p class="hst" data-os="ios">1. Tap <svg class="sfm" viewBox="0 0 20 16" aria-label="menu button"><path d="M2 3h16M2 8h12M2 13h8" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/></svg> next to the web address
+<div id="hs" role="dialog" aria-modal="true" aria-labelledby="hs-h"><div class="hsn"><img src="mark.svg" alt=""></div><div class="hsb"><div class="hh" id="hs-h" role="heading" aria-level="2">Keep this on your phone</div><p class="sub">Save this page to your home screen. It then opens like an app, full screen.</p><p class="hst" data-os="ios">1. Tap <svg class="sfm" viewBox="0 0 20 16" aria-label="menu button"><path d="M2 3h16M2 8h12M2 13h8" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/></svg> next to the web address
 2. Tap Share, then View More
 3. Tap Add to Home Screen</p><p class="hst" data-os="android">1. Tap ⋮ top right
 2. Tap Add to Home screen or Install app
 3. Tap Install</p></div><p class="hn">Opened this from a message? Open the link in Safari or Chrome first.</p><button class="ok" data-t="hs-ok">Got it</button></div>
 <div id="print"></div>
 <pre id="check-out" hidden></pre>
-<script type="module" src="app.js?v=2026-12-06n"></script>
+<script type="module" src="app.js?v=2026-12-06o"></script>
 </body>
 </html>
