@@ -53,9 +53,9 @@ header img{width:30px;height:30px;display:block}
 #splash.go #enter{opacity:0;pointer-events:none;transition:opacity .4s ease}
 #splash.gone{opacity:0;pointer-events:none;transition:opacity .25s ease}
 body.pre:not(.grabbed) #stage{filter:grayscale(1) contrast(.62) brightness(1.24)}
-body.pre #bar,body.pre #panel,body.pre #card,body.pre header,body.pre #fade,body.hs #bar,body.hs #panel,body.hs #card,body.hs #fade{opacity:0;pointer-events:none}
+body.pre #bar,body.pre #panel,body.pre #card,body.pre header,body.pre #fade,body.hs #bar,body.hs #panel,body.hs #card,body.hs #fade,body.tour #bar,body.tour #panel,body.tour #card,body.tour #fade{opacity:0;pointer-events:none}
 #bar,#panel,#card,header,#fade{transition:opacity .6s ease}
-body.hs #bar,body.hs #panel,body.hs #card{visibility:hidden}
+body.hs #bar,body.hs #panel,body.hs #card,body.tour #bar,body.tour #panel,body.tour #card{visibility:hidden}
 /* the save-it sheet (6 Dec, round 2): pale glass rising from the bottom over the yard, no big title. Phone: home-screen steps. Computer: bookmark steps, bottom right.
    Got it shuts it for this visit; it comes back each visit until the page is on the home screen or Don't show again is pressed. */
 #hs{position:fixed;z-index:30;left:8px;right:8px;bottom:calc(env(safe-area-inset-bottom) + 8px);max-width:420px;margin:0 auto;border-radius:28px;padding:24px 20px 12px;background:var(--glass);-webkit-backdrop-filter:var(--glass-fx);backdrop-filter:var(--glass-fx);box-shadow:var(--glass-sh);color:var(--ink);display:none;opacity:0;transform:translateY(16px);transition:opacity .26s ease,transform .26s ease;max-height:calc(100dvh - env(safe-area-inset-top) - 72px);overflow-y:auto;scrollbar-width:none}
@@ -79,6 +79,29 @@ body.hs #bar,body.hs #panel,body.hs #card{visibility:hidden}
 #hs .hn{margin-top:16px;font-size:14px;line-height:1.5;color:var(--grey);letter-spacing:0;text-wrap:wrap}
 #hs .ok{display:block;width:100%;height:48px;padding:0;border-radius:999px;border:0;background:var(--hero);color:var(--on-ink);font-size:17px;font-weight:500;letter-spacing:0;margin-top:32px;cursor:pointer}
 #hs .never{display:block;width:100%;height:44px;padding:0;border:0;background:none;color:var(--grey);font-size:15px;letter-spacing:0;margin-top:4px;cursor:pointer}
+/* the how-it-works cards (6 Dec, his words in data.js CARDS, look from the mock-up show/walkthrough): the same pale glass sheet as the save-it sheet, over the yard with the controls in.
+   First visit only, after the opening; again from Menu, More, How it works. The title and text block keeps the height of the tallest card, so the buttons never jump. */
+#tour{position:fixed;z-index:30;left:8px;right:8px;bottom:calc(env(safe-area-inset-bottom) + 8px);max-width:420px;margin:0 auto;border-radius:28px;padding:24px 20px 12px;background:var(--glass);-webkit-backdrop-filter:var(--glass-fx);backdrop-filter:var(--glass-fx);box-shadow:var(--glass-sh);color:var(--ink);letter-spacing:0;display:none;opacity:0;transform:translateY(16px);transition:opacity .26s ease,transform .26s ease;max-height:calc(100dvh - env(safe-area-inset-top) - 72px);overflow-y:auto;scrollbar-width:none}
+#tour::-webkit-scrollbar{display:none}
+#tour.on{display:block}#tour.in{opacity:1;transform:none}
+@media (min-width:900px){#tour{left:auto;right:36px;bottom:36px;width:380px;margin:0}}
+#tour .tn{margin:4px 0 8px;font-size:14px;line-height:1.5;color:var(--grey)}
+#tour .th{margin:0;font-size:28px;font-weight:500;letter-spacing:-0.04em;line-height:1.1;text-wrap:balance}
+#tour .tt{margin:12px 0 0;font-size:17px;line-height:1.5;text-wrap:wrap}
+#tour .dots{display:flex;gap:8px;margin-top:24px}
+#tour .dots i{width:6px;height:6px;border-radius:50%;background:var(--rule)}
+#tour .dots i.on{background:var(--ink)}
+#tour .tr{display:flex;gap:8px;margin-top:24px}
+/* the buttons' hit boxes are their whole rectangles (the pills are drawn by ::before), like Enter */
+#tour .tr button{position:relative;z-index:0;height:48px;padding:0;border:0;border-radius:0;background:transparent;font-size:17px;font-weight:500;letter-spacing:0;cursor:pointer}
+#tour .tr button::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:24px}
+#tour .tr button:focus-visible{outline:2px solid var(--ink);outline-offset:3px;border-radius:24px}
+#tour .tr .back{flex:0 0 auto;padding:0 20px;color:var(--ink)}
+#tour .tr .back::before{background:var(--key)}
+#tour .tr .next{flex:1 1 auto;color:var(--on-ink)}
+#tour .tr .next::before{background:var(--hero)}
+#tour .skip{display:block;width:100%;height:44px;padding:0;border:0;background:none;color:var(--grey);font-size:15px;letter-spacing:0;margin-top:4px;cursor:pointer}
+@media print{#tour{display:none!important}}
 @media (prefers-color-scheme:dark){#splash img{filter:invert(1)}}
 @media (prefers-reduced-motion:reduce){#enter{animation:none}}
 p,li,summary,label,.note{text-wrap:pretty}
@@ -94,7 +117,7 @@ header h1{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;cli
 svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;flex:none;display:block}
 #bar{position:fixed;left:0;right:0;bottom:var(--bar-b);z-index:5;display:flex;align-items:center;pointer-events:none}
 #bar>*{pointer-events:auto}
-body.pre #bar>*,body.hs #bar>*{pointer-events:none}
+body.pre #bar>*,body.hs #bar>*,body.tour #bar>*{pointer-events:none}
 #chips{position:relative;flex:1 1 auto;min-width:0;height:48px;display:flex;align-items:center;overflow-x:auto;padding:0 48px 0 8px;scrollbar-width:none;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 36px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 36px),transparent)}
 #chips::-webkit-scrollbar,#panel::-webkit-scrollbar,#card .cb::-webkit-scrollbar{display:none}
 .chip{flex:none;height:48px;padding:0 10px;display:flex;align-items:center;gap:8px;color:var(--grey);font-size:15px;white-space:nowrap}
@@ -228,8 +251,9 @@ details p,.nd{margin:0;padding:0 16px 12px;color:var(--grey);font-size:14px;text
 <div id="toast"></div>
 <div id="splash"><canvas id="greyc"></canvas><img src="mark.svg" alt=""><div class="foot"><button id="enter" data-t="enter" aria-busy="true">Loading</button></div></div>
 <div id="hs" role="dialog" aria-modal="false" aria-labelledby="hs-h"><div class="phone"><p class="lead" id="hs-h">Save it to your home screen</p><p class="sub">It then opens like an app, full screen.</p><ol class="hst" data-os="ios"><li><b>1</b><span>Tap <svg class="sfm" viewBox="0 0 20 16" aria-label="menu button"><path d="M2 3h16M2 8h12M2 13h8" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/></svg> next to the web address</span></li><li><b>2</b><span>Tap Share, then View More</span></li><li><b>3</b><span>Tap Add to Home Screen</span></li></ol><ol class="hst" data-os="android"><li><b>1</b><span>Tap ⋮ top right</span></li><li><b>2</b><span>Tap Add to Home screen or Install app</span></li><li><b>3</b><span>Tap Install</span></li></ol><p class="hn">Opened this from a message? Open the link in Safari or Chrome first.</p></div><div class="desk"><p class="lead" id="hs-hd">Bookmark this page</p><p class="sub">So it is one click away next time.</p><ol><li><b>1</b><span>Press <span class="k">⌘</span> <span class="k">D</span> on a Mac, or <span class="k">Ctrl</span> <span class="k">D</span> on Windows</span></li><li><b>2</b><span>Click Done</span></li></ol></div><button class="ok" data-t="hs-ok">Got it</button><button class="never" data-t="hs-never">Don't show again</button></div>
+<div id="tour" role="dialog" aria-modal="false" aria-labelledby="tour-h"><p class="tn" id="tour-n" aria-live="polite"></p><div class="tx"><p class="th" id="tour-h" role="heading" aria-level="2"></p><p class="tt" id="tour-b"></p></div><div class="dots" id="tour-dots" aria-hidden="true"></div><div class="tr"><button class="back" data-t="tour-back">Back</button><button class="next" data-t="tour-next">Next</button></div><button class="skip" data-t="tour-skip">Skip</button></div>
 <div id="print"></div>
 <pre id="check-out" hidden></pre>
-<script type="module" src="app.js?v=2026-12-06s"></script>
+<script type="module" src="app.js?v=2026-12-06u"></script>
 </body>
 </html>

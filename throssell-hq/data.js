@@ -300,6 +300,9 @@ export const QUESTIONS = [
 
 export const CHATGPT_PROMPT = 'Make this photorealistic. Do not move, resize, add or remove anything. Keep every edge, proportion and position exactly as shown. Only add realistic materials, lighting, planting texture and sky.';
 
+// The how-it-works cards (6 Dec 2026): Benjamin's own words, character for character, from show/walkthrough/words-approved.json. [title, text]. Do not reword.
+export const CARDS = [["Hey Dad.", "Here's the backyard in 3D! You can move around it, measure stuff, and get images to take to ChatGPT for more faithful renderings. Tap Next for a quick walkthrough."], ["Everything to scale", "Every measurement came from your brief. Drag to spin, pinch to zoom, or tap a name along the bottom to jump to that view."], ["Stand anywhere", "Hit Menu, then Stand here, then tap a spot. You'll see everything from eye height. In Menu, More, Stand settings you can change the lens and your eye height."], ["Measure anything", "Tap anything to see its sizes. If you want to measure the gap between two things, go Menu, Tape measure, then tap the start and end points."], ["And get an actual, non-stupid picture from ChatGPT!", "Set the tool to White, then Menu, Save this view. Tap Copy ChatGPT prompt, then give ChatGPT the picture and the prompt. I think working from measurements has been the problem, and giving it a canvas to build on should fix your issue (hopefully)."], ["All the numbers", "Menu, Numbers has every size in the plan, plus the questions I still need you to answer so this thing is as up to date as it can be."], ["Let me know...", "If this doesn't help, or there's anything else you need it to do, let me know and I'll see if I can make it happen."]];
+
 // Brief section 30.10 indicative colours.
 export const PALETTE = { travertine: '#E8DFCD', ipe: '#956B48', render: '#C6BBA9', charcoal: '#424543',
   foliage: '#45603C', lawn: '#84965C', sauna: '#B38A5C', water: '#68A9C5' };

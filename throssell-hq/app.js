@@ -2,8 +2,8 @@
 // The ?v= on app.js (in index.html), model.js and data.js must be the same everywhere and change with every edit: phones keep old copies of these files otherwise.
 import * as THREE from 'three';
 import { OrbitControls } from './vendor/OrbitControls.js';
-import { NAME, DEFAULTS, OPTIONS, REGISTER, MODEL_ONLY, QUESTIONS, CHATGPT_PROMPT, fmt } from './data.js?v=2026-12-06s';
-import { build, setLook, views, measure, materials } from './model.js?v=2026-12-06s';
+import { NAME, DEFAULTS, OPTIONS, REGISTER, MODEL_ONLY, QUESTIONS, CHATGPT_PROMPT, CARDS, fmt } from './data.js?v=2026-12-06u';
+import { build, setLook, views, measure, materials } from './model.js?v=2026-12-06u';
 
 const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
 const M = 0.001, V = (x, y, z) => new THREE.Vector3(x * M, z * M, -y * M);
@@ -231,8 +231,12 @@ function renderBig(longSide) {     // a picture of exactly the view: the whole s
   return out;
 }
 function dataToFile(url, name) { const b = atob(url.split(',')[1]), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return new File([u], name, { type: 'image/png' }); }
+const PHONE_SAVE = 'Tap Save Image to keep it, or tap ChatGPT to send it straight there';      // his words (6 Dec): shown at the top while the phone's share sheet is open
+const sharePath = (file) => !!(navigator.share && navigator.canShare && navigator.canShare({ files: [file] }) && (st.forceShare || /iPhone|iPad|Android/i.test(navigator.userAgent + (navigator.maxTouchPoints > 1 ? 'iPad' : ''))));      // st.forceShare: the self-test takes the phone path on a computer
+function toastTop(t) {            // a toast pinned near the top, clear of the share sheet that rises from the bottom; it stays until toastOff
+  const el = $('#toast'); el.textContent = t; el.style.display = 'block'; el.style.bottom = 'auto'; el.style.top = 'calc(env(safe-area-inset-top) + 56px)'; clearTimeout(toast.t); }
 function deliver(file) {          // hands the file over; the promise settles when the share sheet shuts (shared or not) or the download has started
-  if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] }) && /iPhone|iPad|Android/i.test(navigator.userAgent + (navigator.maxTouchPoints > 1 ? 'iPad' : ''))) return navigator.share({ files: [file] }).then(() => true, () => false);
+  if (sharePath(file)) { toastTop(PHONE_SAVE); return navigator.share({ files: [file] }).then(() => true, () => false).then((r) => { toastOff(); return r; }); }      // a phone: the share sheet, with a line at the top saying which button to tap
   const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name; document.body.appendChild(a); a.click(); a.remove(); return Promise.resolve(true);
 }
 function copyText(text, yes, no, then) {      // says so at once: a toast for about 2 seconds, or the caller's own sign (then)
@@ -469,7 +473,7 @@ function chrome() {               // the panel's pages. Nothing here needs the b
     + '<div id="p-numbers">' + pg('numbers', rAct('Download the numbers', 'csv', 'csv') + rAct('Print the numbers', 'printBtn', 'print') + rGo('Questions for Damian', 'questions') + rGo('In the brief, not drawn', 'notdrawn'))
     + pg('questions', `<div id="qList">${QUESTIONS.map((q) => `<details><summary>${q.t}</summary><p>${q.d}</p></details>`).join('')}</div>`)
     + pg('notdrawn', `<div id="ndList"><p class="note">${nd.length} numbers the model does not draw.</p>${nd.map((r) => `<p class="nd"><b>${r.item} (${r.brief}).</b> ${r.nd}</p>`).join('')}</div>`) + '</div>'
-    + pg('more', rGo('Show', 'show') + rGo('Options', 'options') + rGo('Stand settings', 'stand') + rGo('Save and share', 'share') + rGo('Sun and shade', 'sun'))
+    + pg('more', rGo('Show', 'show') + rGo('Options', 'options') + rGo('Stand settings', 'stand') + rGo('Save and share', 'share') + rGo('Sun and shade', 'sun') + rAct('How it works', 'tourBtn', 'tour-open'))
     + pg('show', `<div class="grid2">${Object.entries(LN).filter(([k]) => k !== 'labels').map(([k, n]) => rSw(n, `data-layer="${k}" data-t="layer-${k}"`)).join('')}</div>` + rSw('Labels', 'data-layer="labels" data-t="layer-labels"'))
     + pg('options', `<div id="optList">${OPTIONS.map((o) => `<div class="opt"><div class="ol">${o.label}<span class="sub">Brief ${o.sec}</span></div>` + (segOk(o)
       ? `<div class="seg">${o.choices.map((c) => `<button data-opt="${o.key}" data-v="${c.v}" data-t="opt-${o.key}-${c.v}" aria-pressed="false">${withMm(c.l)}</button>`).join('')}</div><div class="sub" data-optnote="${o.key}"></div>`
@@ -560,6 +564,7 @@ function ui() {
   $('#sunLock').onclick = () => { st.sun = null; $('#sunLocked').hidden = false; $('#sunOpen').hidden = true; placeSun(); };
   $('#panel').addEventListener('toggle', (e) => { const P = $('#panel'); clearTimeout(fitT); if (e.target.open) fitPanel(e.target.getBoundingClientRect().top - P.getBoundingClientRect().top + P.scrollTop); else fitPanel(); }, true);      // an opened question's heading sits whole, just under the Back row
   for (const id of ['#bearing', '#month', '#hour']) $(id).oninput = sunSet;
+  $('#tourBtn').onclick = () => { closePanel(); if (TOUR) TOUR.open(0); };      // the how-it-works cards again, from card 1
   $('#csv').onclick = csv; $('#printBtn').onclick = () => { fillPrint(); window.print(); };
   markLens(); showPage('menu');
 }
@@ -846,10 +851,57 @@ async function selftest() {
     HS.show(true); await wait(60); click('hs-never'); await wait(320); try { lsOff = localStorage.getItem('hs-off'); } catch (e) { /* no storage */ }
     ok('Don\'t show again shuts it and keeps it away on later visits', !hs.classList.contains('in') && lsOff === '1' && (qs.get('pop') || HS.want() === false), `off ${lsOff}`);
     for (const [s, kk] of [[localStorage, 'hs-off'], [localStorage, 'hs-installed'], [sessionStorage, 'hs-closed']]) { try { if (keep[kk] === null || keep[kk] === undefined) s.removeItem(kk); else s.setItem(kk, keep[kk]); } catch (e) { /* no storage */ } } }
+  // part 5f: the how-it-works cards (his words, CARDS in data.js), and the phone save line
+  if (TOUR) { const T = $('#tour'), near = (a, b, t = 0.6) => Math.abs(a - b) <= t, vis = (e) => !!e && e.getClientRects().length > 0 && cs(e).display !== 'none' && cs(e).visibility !== 'hidden';
+    let keepSeen = null; try { keepSeen = localStorage.getItem('cards-seen'); localStorage.removeItem('cards-seen'); } catch (e) { /* no storage */ }
+    const hsKeep = {}; for (const [s, kk] of [[localStorage, 'hs-off'], [localStorage, 'hs-installed'], [sessionStorage, 'hs-closed']]) { try { hsKeep[kk] = s.getItem(kk); s.removeItem(kk); } catch (e) { /* no storage */ } }
+    const hsIn = () => $('#hs').classList.contains('in') || $('#hs').classList.contains('on');
+    const shown = qs.get('at') || qs.get('cam') ? null : TOUR.want(); ok('cards: wanted on a first visit (no seen flag, no shared link)', shown === true || shown === null, `${shown}`);
+    TOUR.land(0); await wait(120); let seen = null; try { seen = localStorage.getItem('cards-seen'); } catch (e) { /* no storage */ }
+    ok('cards: on a first visit the cards open after the landing, and the seen flag is set', TOUR.on() && T.classList.contains('in') && seen === '1' && TOUR.want() === (qs.get('cards') === '1'), `on ${TOUR.on()}, seen ${seen}`);
+    ok('cards and the save-it sheet are never both open: on the first visit the sheet stays away', !hsIn() && HS.want() === true, `hs ${$('#hs').className}`);
+    HS.show(true); await wait(60); ok('cards and the save-it sheet are never both open: the sheet will not open over the cards', !hsIn() && TOUR.on(), $('#hs').className);
+    const words = [], nexts = [], bad = []; let backOk = true, dotsOk = true;
+    for (let i = 0; i < CARDS.length; i++) { words.push([$('#tour-h').textContent, $('#tour-b').textContent, $('#tour-n').textContent]); nexts.push(T.querySelector('.next').getBoundingClientRect().top);
+      const back = T.querySelector('.back'); if ((i === 0) === vis(back)) backOk = false;
+      if ($$('#tour-dots i').length !== CARDS.length || $$('#tour-dots i.on').length !== 1 || $$('#tour-dots i')[i] !== $('#tour-dots i.on')) dotsOk = false;
+      for (const e of T.querySelectorAll('*')) { if (!vis(e) || ![...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) continue; const s = cs(e); if (parseFloat(s.fontSize) < 14 || (parseFloat(s.letterSpacing) || 0) > 0 || s.textTransform !== 'none' || /small-caps/.test(s.fontVariantCaps) || (s.textShadow && s.textShadow !== 'none')) bad.push(`${i + 1} ${e.tagName}.${e.className} ${s.fontSize} ${s.letterSpacing}`); }
+      if (i < CARDS.length - 1) click('tour-next'); }
+    ok('cards: seven, each with the exact words from data.js, and "n of 7" above', CARDS.length === 7 && words.length === 7 && words.every((w, i) => w[0] === CARDS[i][0] && w[1] === CARDS[i][1] && w[2] === `${i + 1} of 7`), words.map((w, i) => w[0] === CARDS[i][0] && w[1] === CARDS[i][1] && w[2] === `${i + 1} of 7` ? 'ok' : 'card ' + (i + 1)).join(' '));
+    ok('cards: Back is hidden on card 1 and shown from card 2', backOk); ok('cards: seven dots, the current one marked', dotsOk);
+    ok('cards: the buttons do not move from card to card', nexts.every((y) => near(y, nexts[0], 0.6)), nexts.map((y) => y.toFixed(1)).join(' '));
+    ok('cards: text 14px or more, no positive tracking, no capitals styling, no glow', !bad.length, bad.slice(0, 4).join(' | '));
+    { const n = $('#tour-n'), h = $('#tour-h'), b = $('#tour-b'), r0 = T.getBoundingClientRect(), dy = cs(T).transform === 'none' ? 0 : new DOMMatrix(cs(T).transform).m42, r = { left: r0.left, right: r0.right, width: r0.width, top: r0.top - dy, bottom: r0.bottom - dy }, k = cs(T), bg = k.backgroundColor.match(/[\d.]+/g).map(Number), bf = k.backdropFilter || k.webkitBackdropFilter || '';
+      ok('cards: "n of 7" 14px grey; title 28px 500 at -0.04em; text 17px at 1.5', cs(n).fontSize === '14px' && cs(n).color === cs($('#hs .sub')).color && cs(h).fontSize === '28px' && cs(h).fontWeight === '500' && near(parseFloat(cs(h).letterSpacing), -1.12, 0.05) && cs(b).fontSize === '17px' && near(parseFloat(cs(b).lineHeight), 25.5, 0.1), `${cs(n).fontSize} ${cs(h).fontSize}/${cs(h).fontWeight}/${cs(h).letterSpacing} ${cs(b).fontSize}/${cs(b).lineHeight}`);
+      ok('cards: the save-it sheet\'s pale glass (see-through, backdrop blur), radius 28, padding 28 / 20 / 12', bg.length === 4 && bg[3] < 0.9 && /blur\(28px\)/.test(bf) && k.borderTopLeftRadius === '28px' && near(n.getBoundingClientRect().top - r0.top, 28) && k.paddingLeft === '20px' && k.paddingRight === '20px' && k.paddingBottom === '12px', `${k.backgroundColor} ${bf} ${k.borderTopLeftRadius} ${k.padding}`);
+      ok('cards: placed like the save-it sheet (8px in and above the bottom safe area on a phone, bottom right 36px in and 380 wide at 900 or more)', innerWidth >= 900 ? near(innerWidth - r.right, 36) && near(innerHeight - r.bottom, 36) && near(r.width, 380) : near(r.left, Math.max(8, (innerWidth - 420) / 2)) && near(innerWidth - r.right, Math.max(8, (innerWidth - 420) / 2)) && innerHeight - r.bottom >= 7.5 && r.top > document.querySelector('header').getBoundingClientRect().bottom, `${Math.round(r.left)},${Math.round(r.top)} to ${Math.round(r.right)},${Math.round(r.bottom)}`); }
+    { const nx = T.querySelector('.next'), hr = nx.getBoundingClientRect(), pts = [[hr.left + 4, hr.top + 4], [hr.right - 4, hr.top + 4], [hr.left + 4, hr.bottom - 4], [hr.right - 4, hr.bottom - 4], [hr.left + hr.width / 2, hr.top + hr.height / 2]], hits = pts.map(([x, y]) => { const e = document.elementFromPoint(x, y); return !!e && (e === nx || nx.contains(e)); });
+      ok('cards: the whole Next button takes a tap: its four corners (4px in) and its centre all land on it', hits.every(Boolean) && near(hr.height, 48), hits.map((v, k) => v ? 'ok' : (document.elementFromPoint(...pts[k]) || {}).tagName).join(' ') + ` ${hr.height}`); }
+    ok('cards: the last card reads "Let\'s go" and has no Skip', T.querySelector('.next').textContent === 'Let\'s go' && TOUR.i === 6 && !vis(T.querySelector('.skip')), `${T.querySelector('.next').textContent} ${TOUR.i}`);
+    click('tour-next'); await wait(320); ok('cards: Let\'s go shuts the cards and leaves the yard with its controls', !TOUR.on() && !T.classList.contains('in') && $('#panel').hidden && cs($('#bar')).visibility === 'visible', T.className);
+    ok('cards: after the cards shut on the first visit the save-it sheet still stays away', !hsIn(), $('#hs').className);
+    TOUR.open(0, true); await wait(60); ok('cards: Skip shows on card 1', vis(T.querySelector('.skip')) && T.querySelector('.next').textContent === 'Next'); click('tour-skip'); await wait(320); ok('cards: Skip shuts the cards', !TOUR.on() && !T.classList.contains('in'), T.className);
+    TOUR.open(1, true); await wait(60); { const bk = T.querySelector('.back'), nx = T.querySelector('.next'), a = bk.getBoundingClientRect(), z = nx.getBoundingClientRect();
+      ok('cards: Back is a light grey pill, 20px of side padding, 48 tall, 8px left of the black Next pill', cs(bk).paddingLeft === '20px' && cs(bk).paddingRight === '20px' && near(a.height, 48) && near(z.left - a.right, 8) && cs(bk, '::before').backgroundColor !== cs(nx, '::before').backgroundColor && a.width >= 44, `${cs(bk).paddingLeft} ${a.width}×${a.height} gap ${(z.left - a.right).toFixed(1)}`); }
+    TOUR.shut(); await wait(320);
+    HS.show(true); await wait(320); TOUR.open(2, true); await wait(320); ok('cards and the save-it sheet are never both open: opening the cards shuts the sheet', TOUR.on() && !hsIn(), $('#hs').className); TOUR.shut(); await wait(320);
+    open('more'); await wait(); const row = $('#tourBtn'); ok('More has a "How it works" row', !!row && row.textContent.trim() === 'How it works' && !!row.closest('.pg[data-page="more"]'));
+    click('tour-open'); await wait(120); ok('How it works opens the cards at card 1 and shuts the menu', TOUR.on() && TOUR.i === 0 && $('#tour-n').textContent === '1 of 7' && $('#tour-h').textContent === CARDS[0][0] && $('#panel').hidden && !vis(T.querySelector('.back')), `${TOUR.i} ${$('#tour-n').textContent}`);
+    TOUR.shut(); await wait(320);
+    try { if (keepSeen === null) localStorage.removeItem('cards-seen'); else localStorage.setItem('cards-seen', keepSeen); } catch (e) { /* no storage */ }
+    for (const [s, kk] of [[localStorage, 'hs-off'], [localStorage, 'hs-installed'], [sessionStorage, 'hs-closed']]) { try { if (hsKeep[kk] === null || hsKeep[kk] === undefined) s.removeItem(kk); else s.setItem(kk, hsKeep[kk]); } catch (e) { /* no storage */ } } }
+  else ok('cards: the cards\' controls are there', false);
+  { const ocs = navigator.canShare; let sheetOpen = false, release = null; navigator.canShare = () => true; navigator.share = () => new Promise((r) => { sheetOpen = true; release = r; }); st.forceShare = true; go('overview'); closePanel(); hideCard();
+    const pr = saveView(); for (let i = 0; i < 200 && !sheetOpen; i++) await wait(50); const t = $('#toast'), r = t.getBoundingClientRect(), txt = t.textContent, on = t.style.display === 'block';
+    await wait(2700); const still = t.style.display === 'block' && t.textContent === PHONE_SAVE; if (release) release(); await pr; await wait(60);
+    ok('phone save: while the share sheet is open a line at the top says "Tap Save Image to keep it, or tap ChatGPT to send it straight there", and it stays', sheetOpen && on && txt === 'Tap Save Image to keep it, or tap ChatGPT to send it straight there' && r.top < innerHeight / 3 && r.top > document.querySelector('header').getBoundingClientRect().bottom - 1 && still && parseFloat(cs(t).fontSize) >= 14, `${sheetOpen} ${on} "${txt}" top ${Math.round(r.top)} still ${still}`);
+    ok('phone save: the line goes when the share sheet shuts, and the Saved card follows as before', t.style.display === 'none' && !$('#card').hidden && $('#card').dataset.kind === 'saved', `${t.style.display} ${$('#card').dataset.kind}`);
+    hideCard(); st.forceShare = false; navigator.canShare = ocs; }
   navigator.share = origShare; URL.createObjectURL = origCreate; HTMLAnchorElement.prototype.click = origA;
   return { pass: R.every((r) => r.pass), total: R.length, failed: R.filter((r) => !r.pass), all: R.map((r) => r.name), width: innerWidth, height: innerHeight };
 }
 let HS = null;      // the save-it sheet's controls, for the self-test
+let TOUR = null;    // the how-it-works cards' controls, for the Menu row and the self-test
 if (qs.get('check') || qs.get('shot')) checks().catch((e) => { $('#check-out').textContent = JSON.stringify({ error: String(e && e.stack || e) }); document.title = 'CHECKDONE'; });
 
 // ---------- opening screen, fly-in, home-screen card ----------
@@ -865,17 +917,42 @@ if (qs.get('check') || qs.get('shot')) checks().catch((e) => { $('#check-out').t
   function shut() { hs.classList.remove('in'); document.body.classList.remove('hs'); setTimeout(() => { if (!hs.classList.contains('in')) hs.classList.remove('on'); }, 280); }
   function show(now, as) { const d = as ? as === 'desk' : desk();      // as: 'phone' or 'desk' forces the version (self-test)
     hs.dataset.d = d ? 'desk' : 'phone'; hs.dataset.os = os; hs.setAttribute('aria-labelledby', d ? 'hs-hd' : 'hs-h');
-    const go = () => { document.body.classList.add('hs'); hs.classList.add('on'); if (now) hs.classList.add('in'); else requestAnimationFrame(() => requestAnimationFrame(() => hs.classList.add('in'))); };
+    const go = () => { if (tour.classList.contains('on')) return;      // never over the how-it-works cards
+      document.body.classList.add('hs'); hs.classList.add('on'); if (now) hs.classList.add('in'); else requestAnimationFrame(() => requestAnimationFrame(() => hs.classList.add('in'))); };
     if (now) go(); else setTimeout(go, 2600); }
   hs.querySelector('.ok').onclick = () => { if (dp) { dp.prompt(); dp.userChoice.then((c) => { if (c.outcome === 'accepted') LS(localStorage, 'hs-installed', '1'); }); } LS(sessionStorage, 'hs-closed', '1'); shut(); };      // this visit only
   hs.querySelector('.never').onclick = () => { LS(localStorage, 'hs-off', '1'); shut(); };
   HS = { show, shut, want, desk };
   const homeCard = () => { if (want()) show(); };
+  // The how-it-works cards (6 Dec): Benjamin's words (CARDS in data.js) on the same pale glass as the save-it sheet. First visit only, once the colour has spread and the controls are in.
+  // That visit the save-it sheet stays away; its own rules apply from the next visit. Menu, More, How it works opens them again at card 1. ?cards=1 forces them on.
+  // Shared links (at, cam), ?check and ?shot never open them by themselves. Let's go and Skip both shut them and leave Dad in the yard.
+  const tour = $('#tour'), tN = $('#tour-n'), tH = $('#tour-h'), tB = $('#tour-b'), tX = tour.querySelector('.tx'), tD = $('#tour-dots'), tBack = tour.querySelector('.back'), tNext = tour.querySelector('.next'), tSkip = tour.querySelector('.skip');
+  let ti = 0;
+  const tourOn = () => tour.classList.contains('on');
+  const tourWant = () => qs.get('cards') === '1' || (!qs.get('at') && !qs.get('cam') && !LS(localStorage, 'cards-seen'));
+  function tourDraw() { const last = ti === CARDS.length - 1; tN.textContent = `${ti + 1} of ${CARDS.length}`; tH.textContent = CARDS[ti][0]; tB.textContent = CARDS[ti][1];
+    tD.innerHTML = CARDS.map((_, k) => `<i class="${k === ti ? 'on' : ''}"></i>`).join(''); tNext.textContent = last ? 'Let\'s go' : 'Next'; tBack.hidden = !ti; tSkip.style.visibility = last ? 'hidden' : 'visible'; }
+  function tourFit() {             // the title and text block takes the height of the tallest card at this width, so Back, Next and Skip stay put
+    if (!tourOn()) return; tX.style.minHeight = ''; let m = 0; const keep = ti;
+    for (ti = 0; ti < CARDS.length; ti++) { tH.textContent = CARDS[ti][0]; tB.textContent = CARDS[ti][1]; m = Math.max(m, tX.getBoundingClientRect().height); }
+    ti = keep; tourDraw(); tX.style.minHeight = Math.ceil(m) + 'px'; }
+  function tourOpen(k = 0, now) { shut(); closePanel(); hideCard(); toastOff(); ti = k; LS(localStorage, 'cards-seen', '1');
+    tour.classList.add('on'); document.body.classList.add('tour'); tourDraw(); tourFit(); const rise = () => { if (tour.classList.contains('on')) tour.classList.add('in'); };
+    if (now) rise(); else { void tour.offsetHeight; requestAnimationFrame(() => requestAnimationFrame(rise)); setTimeout(rise, 80); } }      // frames can stall in a hidden tab: the timer makes sure it rises
+  function tourShut() { tour.classList.remove('in'); document.body.classList.remove('tour'); setTimeout(() => { if (!tour.classList.contains('in')) tour.classList.remove('on'); }, 280); }
+  tNext.onclick = () => { if (ti < CARDS.length - 1) { ti++; tourDraw(); } else tourShut(); };
+  tBack.onclick = () => { if (ti) { ti--; tourDraw(); } };
+  tSkip.onclick = tourShut;
+  addEventListener('keydown', (e) => { if (e.key === 'Escape' && tour.classList.contains('in')) tourShut(); });
+  addEventListener('resize', tourFit); if (document.fonts) document.fonts.ready.then(tourFit);
+  function afterLanding(ms = 0) { if (tourWant()) setTimeout(() => tourOpen(0), ms); else homeCard(); }      // on a first visit the cards come instead of the save-it sheet
+  TOUR = { open: tourOpen, shut: tourShut, want: tourWant, on: tourOn, land: afterLanding, get i() { return ti; } };
   // The opening (6 Dec, his pick "fine"): the live yard greyed out, the dog mark, one button. Loading pulses until the yard is ready, then Enter.
   // Enter: the button fades (0.4s) and colour spreads out from the button's centre in ~7px square cells with a ragged front, 3s, then the controls fade in. The camera does not move.
   // The grey is a CSS filter on the yard while it loads, then a grey copy of a rendered frame on #greyc (made again on resize); Enter punches cells out of that copy.
   const ov = $('#greyc'), og = ov && ov.getContext('2d', { willReadFrequently: true });
-  const landed = () => { if (ov) ov.remove(); document.body.classList.remove('pre', 'grabbed'); orbit.enabled = st.mode === 'orbit'; if (sp) { if (quick && qs.get('check') !== 'selftest') sp.remove(); else { sp.classList.add('gone'); setTimeout(() => sp.remove(), 260); } } if (!quick) homeCard(); };
+  const landed = () => { if (ov) ov.remove(); document.body.classList.remove('pre', 'grabbed'); orbit.enabled = st.mode === 'orbit'; if (sp) { if (quick && qs.get('check') !== 'selftest') sp.remove(); else { sp.classList.add('gone'); setTimeout(() => sp.remove(), 260); } } if (!quick) afterLanding(700); };
   if ((quick && qs.get('check') !== 'selftest') || !sp) landed();      // the self-test runs the opening itself; the other checks and ?shot skip it
   else { const t0 = performance.now(), b = $('#enter');
     const grab = () => { renderer.render(scene, camera); const w = canvas.width, h = canvas.height; ov.width = w; ov.height = h; og.globalCompositeOperation = 'source-over'; og.drawImage(canvas, 0, 0);      // read in the same task as the render, so the drawing buffer is still there

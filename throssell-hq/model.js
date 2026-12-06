@@ -1,6 +1,6 @@
 // model.js — builds every shape from data.js. Looks swap materials only; geometry never changes with the look.
 import * as THREE from 'three';
-import { derive, PLACEHOLDER as P, PALETTE, HW, fmt } from './data.js?v=2026-12-06s';
+import { derive, PLACEHOLDER as P, PALETTE, HW, fmt } from './data.js?v=2026-12-06u';
 
 const M = 0.001;
 // ---------- textures (drawn once) ----------
