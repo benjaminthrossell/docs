@@ -103,6 +103,9 @@ body.hs #bar,body.hs #panel,body.hs #card,body.tour #bar,body.tour #panel,body.t
 #tour .skip{display:block;width:100%;height:44px;padding:0;border:0;background:none;color:var(--grey);font-size:15px;letter-spacing:0;margin-top:4px;cursor:pointer}
 @media print{#tour{display:none!important}}
 @media (prefers-color-scheme:dark){#splash img{filter:invert(1)}}
+/* round 3 (8 Dec, his pick: show/enter-desktop ?e=mid): on a computer-wide screen Enter is a compact pill in the centre of the screen; the phone layout is unchanged.
+   40px each side as picked = 32px padding + an 8px clear border (the brand checker's scale has no 40); the pill is drawn over the border, so the whole pill takes the click */
+@media (min-width:900px){#splash .foot{top:0;padding:0 20px;align-items:center}#enter{width:auto;max-width:none;padding:0 32px;border-left:8px solid transparent;border-right:8px solid transparent}#enter::before{left:-8px;right:-8px;box-shadow:0 10px 30px rgba(17,17,17,.18)}}
 @media (prefers-reduced-motion:reduce){#enter{animation:none}}
 p,li,summary,label,.note{text-wrap:pretty}
 #stage,header,#splash{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
@@ -222,15 +225,27 @@ details p,.nd{margin:0;padding:0 16px 12px;color:var(--grey);font-size:14px;text
 #frame::after{content:"Phone photo frame";position:absolute;left:8px;top:8px;font-size:14px;line-height:1;color:#fff;text-shadow:0 0 2px #111,0 0 6px #111}
 #toast{position:fixed;left:16px;right:16px;width:fit-content;margin:0 auto;bottom:calc(var(--bar-b) + 60px);z-index:9;background:var(--ink);color:var(--on-ink);border-radius:999px;padding:12px 20px;font-size:14px;display:none;text-align:center;text-wrap:balance}
 #print{display:none}
-@media (prefers-color-scheme:dark){#bar,#panel,#card{--ink:#F7F6F3;--grey:#A9A8A4}}
+/* the camera button (8 Dec, pull-list item 29, his pick: show/camera-v1 option A): round pale glass, bottom right, just above the view words.
+   One tap does what Menu, Save this view does. Hidden while the opening, the Menu panel, a card, the save-it sheet, the how-it-works cards or a toast line is up (body.camoff is set in app.js). */
+#cam{position:fixed;right:16px;bottom:calc(var(--bar-b) + 64px);z-index:5;width:56px;height:56px;margin:0;padding:0;border:0;border-radius:50%;display:flex;align-items:center;justify-content:center;color:var(--ink);background:rgba(247,246,243,.34);-webkit-backdrop-filter:blur(20px) saturate(1.8);backdrop-filter:blur(20px) saturate(1.8);box-shadow:0 10px 28px rgba(17,17,17,.16);cursor:pointer;touch-action:pan-x pan-y;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;transition:opacity .2s ease,visibility 0s}
+#cam svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;display:block;flex:none}
+#cam:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+/* round 3 (8 Dec, his pick: show/camera-v1 ?dk=bar): on a computer (a mouse, 900px and wider) the camera is a word in the bottom row, left of Menu, with the same thin rule; the round button is not shown there. An iPad keeps the round button. */
+#camBar{display:none;flex:none;position:relative;height:48px;padding:0 16px;align-items:center;gap:8px;font-size:15px;font-weight:500;color:var(--ink);white-space:nowrap}
+#camBar svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;display:block;flex:none}
+#camBar::before{content:"";position:absolute;left:0;top:12px;bottom:12px;width:1px;background:var(--rule)}
+@media (hover:hover) and (pointer:fine) and (min-width:900px){#camBar{display:flex}#cam{display:none!important}}
+body.pre #cam,body.hs #cam,body.tour #cam,body.camoff #cam{opacity:0;visibility:hidden;pointer-events:none;transition:opacity .2s ease,visibility 0s .2s}
+@media (prefers-color-scheme:dark){#bar,#panel,#card,#cam{--ink:#F7F6F3;--grey:#A9A8A4}#cam{background:var(--glass);box-shadow:0 10px 28px rgba(0,0,0,.28)}}
 @media (min-width:900px){
   header{z-index:6}
   #menu{margin-right:20px}
   #panel{right:36px}
+  #cam{right:36px}
 }
 @media print{
   body,html{overflow:visible;height:auto;background:#fff;color:#111}
-  #stage,#bar,#panel,#card,header,#toast,#fade{display:none!important}
+  #stage,#bar,#panel,#card,header,#toast,#fade,#cam{display:none!important}
   #print{display:block;padding:24px;font-size:11px}
   #print .pn{display:flex;align-items:center;gap:8px;font-size:17px;font-weight:500;letter-spacing:-0.03em;word-spacing:.1em;line-height:1;margin:0 0 16px}#print .pn img{width:18px;height:18px;display:block}
   #print h1{font-size:20px;font-weight:500;margin:0 0 4px}#print h2{font-size:14px;font-weight:500;margin:24px 0 8px}
@@ -246,7 +261,8 @@ details p,.nd{margin:0;padding:0 16px 12px;color:var(--grey);font-size:14px;text
 <div id="fade"></div>
 <div id="card" class="surf" role="dialog" aria-live="polite" hidden></div>
 <div id="panel" class="surf" role="dialog" aria-label="Menu" hidden></div>
-<div id="bar"><div id="chips" role="group" aria-label="Views"></div><button id="menu" data-t="menu" aria-label="Menu" aria-expanded="false"></button></div>
+<div id="bar"><div id="chips" role="group" aria-label="Views"></div><button id="camBar" data-t="cam-bar" aria-label="Save picture"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 8.5a2 2 0 0 1 2-2h2.2l1.5-2.2h5.6l1.5 2.2h2.2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/><circle cx="12" cy="12.8" r="3.6"/></svg><span>Save picture</span></button><button id="menu" data-t="menu" aria-label="Menu" aria-expanded="false"></button></div>
+<button id="cam" data-t="cam" aria-label="Save picture"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 8.5a2 2 0 0 1 2-2h2.2l1.5-2.2h5.6l1.5 2.2h2.2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/><circle cx="12" cy="12.8" r="3.6"/></svg></button>
 <input id="file" type="file" accept="image/*" hidden>
 <div id="toast"></div>
 <div id="splash"><canvas id="greyc"></canvas><img src="mark.svg" alt=""><div class="foot"><button id="enter" data-t="enter" aria-busy="true">Loading</button></div></div>
@@ -254,6 +270,6 @@ details p,.nd{margin:0;padding:0 16px 12px;color:var(--grey);font-size:14px;text
 <div id="tour" role="dialog" aria-modal="false" aria-labelledby="tour-h"><p class="tn" id="tour-n" aria-live="polite"></p><div class="tx"><p class="th" id="tour-h" role="heading" aria-level="2"></p><p class="tt" id="tour-b"></p></div><div class="dots" id="tour-dots" aria-hidden="true"></div><div class="tr"><button class="back" data-t="tour-back">Back</button><button class="next" data-t="tour-next">Next</button></div><button class="skip" data-t="tour-skip">Skip</button></div>
 <div id="print"></div>
 <pre id="check-out" hidden></pre>
-<script type="module" src="app.js?v=2026-12-06u"></script>
+<script type="module" src="app.js?v=2026-12-09a"></script>
 </body>
 </html>

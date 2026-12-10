@@ -41,7 +41,8 @@ export const PLACEHOLDER = {
   poolCornerR: 300, waterBelowBeam: 100, beamWidth: 300,
   fenceH: 1200, glassT: 12, fingerW: 50, fingerT: 16, fingerGap: 90, fingerBarrelGap: 50,
   boundaryFenceT: 40, privacyFenceH: 1800,
-  garageDepth: 6900, houseDepth: 25200, recessDepth: 900,   // both scaled from an aerial picture (about 46 mm to a pixel), not measured on site
+  garageDepth: 7070, houseDepth: 25200, recessDepth: 240,   // garage wing 7,070 and shower recess 240 deep from Dad's ground floor plan (8 Dec 2026); house depth still scaled from an aerial picture
+  kitchenX: 4640, alfrescoX1: 11900, alfrescoRidgeX: 7950, alfrescoDepth: 5160, bifoldX0: 5060, bifoldX1: 10830,   // ground floor plan: kitchen 4,640 from the garage wall, alfresco 7,260 wide, ridge 3,950 from its far end, 5,160 deep to the 7-leaf 5,770 bifold doors (420 in from the kitchen corner)
   claddingT: 25, rightBedW: 1000, bedCornerR: 800,
   bowlH: 450, doorRecess: 300, hardstandRear: 20000,
   saunaDiagDx: 1599, // from "about 2,600 pool corner to sauna corner" read as a diagonal
@@ -234,10 +235,12 @@ export const MODEL_ONLY = [
   ['Water level below pool beam', '100', 'Placeholder', 'Not in the brief.'],
   ['Travertine top above pool beam', '30', 'Derived', '30 stone laid on the beam. Bedding thickness is not in the brief.'],
   ['Lawn, turf and garden beds', 'Level with the travertine', 'Placeholder', 'Finished levels are unresolved (brief 34.2).'],
-  ['Garage and granny flat depth', '6,900', 'Placeholder', 'Not in the brief. Scaled from an aerial picture, not measured on site.'],
+  ['Garage and granny flat depth', '7,070', 'From the plan', 'Not in the brief. 7,070 overall across the office end on the ground floor plan.'],
   ['House and alfresco depth', '25,200', 'Placeholder', 'Not in the brief. Scaled from an aerial picture, not measured on site.'],
+  ['Kitchen width to the alfresco', '4,640', 'From the plan', 'Garage wall to the corner where the alfresco starts.'],
+  ['Alfresco width and depth', '7,260 × 5,160', 'From the plan', 'Open at the yard end. The 7-leaf bifold doors (5,770 wide) are at the back.'],
   ['House height', '4,500', 'Placeholder', 'Only the alfresco roof height is given, so the whole block stops there.'],
-  ['Shower recess depth', '900', 'Placeholder', 'Not in the brief.'],
+  ['Shower recess depth', '240', 'From the plan', 'Not in the brief. 240 on the ground floor plan.'],
   ['Screen start', 'At the alfresco edge', 'Placeholder', 'The brief gives the end but not the start.'],
   ['Cladding thickness', '25', 'Placeholder', 'Not in the brief.'],
   ['Right-hand garden bed width past the sauna', '1,000', 'Placeholder', 'The brief says the width is undecided.'],
@@ -286,8 +289,8 @@ export const QUESTIONS = [
     d: 'The only level relationship in the brief is deck = pool beam + 150 = alfresco floor. The model puts the travertine 30 above the beam (the stone laid on the beam), which leaves a 120 step up to the deck. Lawn, turf and garden beds are drawn level with the travertine. The brief lists all of these as unresolved (34.2).' },
   { id: 'q-deckstart', t: 'Where does the long-side deck start at the house end?',
     d: 'The model starts it level with the deep end of the pool (3,360 from the alfresco), with travertine between there and the alfresco. That matches the old 67m² deck area. The brief does not say.' },
-  { id: 'q-buildings', t: 'Can you send sizes for the house, alfresco, garage and granny flat?',
-    d: 'Their roofs, brick, doors, windows and balcony are drawn from your photos, by eye, so they look right but are not measured. The brief gives the garage wall height (3,035), the alfresco roof height (about 4,500) and the granny flat rear (12,782). It gives no depths, no house height, no window or door positions, no roof shapes, no shower recess depth, and not where the garage ends and the granny flat starts. It also calls the garage two-storey, which does not match a 3,035 wall. The kitchen view stands on the water feature line (2,300 from the garage) because the window position is not given.' },
+  { id: 'q-buildings', t: 'Which house sizes are still missing?',
+    d: 'The ground floor plan now gives the garage and granny flat width (7,070), the shower recess (970 wide, 240 deep), the kitchen width (4,640), the alfresco (7,260 wide, 5,160 deep, open at the yard end) and the granny flat windows. Still drawn from your photos, by eye: heights, roofs, the upper storey and balcony, the street side, and the house depth. The plan shows no door in the kitchen wall; the model keeps the one in your photos. It also calls the garage two-storey, which does not match a 3,035 wall. The kitchen view stands on the water feature line (2,300 from the garage) because the window position is not given.' },
   { id: 'q-curves', t: 'What shape are the garden curves?',
     d: 'The brief gives two points near the sauna (300 clear of its rear-left corner, and a point about 1,800 past the deck edge) and says the other curves have no set radius. The model draws smooth curves through those points. The 1,800 point is placed on the sauna\'s centre line. The right-hand bed past the sauna is drawn 1,000 wide; the brief says that width is undecided.' },
   { id: 'q-access', t: 'Where exactly is the 1,100 × 1,100 pad for the granny flat gate, and where is the hardstand?',

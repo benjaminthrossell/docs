@@ -2,15 +2,16 @@
 // The ?v= on app.js (in index.html), model.js and data.js must be the same everywhere and change with every edit: phones keep old copies of these files otherwise.
 import * as THREE from 'three';
 import { OrbitControls } from './vendor/OrbitControls.js';
-import { NAME, DEFAULTS, OPTIONS, REGISTER, MODEL_ONLY, QUESTIONS, CHATGPT_PROMPT, CARDS, fmt } from './data.js?v=2026-12-06u';
-import { build, setLook, views, measure, materials } from './model.js?v=2026-12-06u';
+import { NAME, DEFAULTS, OPTIONS, REGISTER, MODEL_ONLY, QUESTIONS, CHATGPT_PROMPT, CARDS, fmt } from './data.js?v=2026-12-09a';
+import { build, setLook, views, measure, materials } from './model.js?v=2026-12-09a';
+import { Crowd } from './people.js?v=2026-12-09a';
 
 const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
 const M = 0.001, V = (x, y, z) => new THREE.Vector3(x * M, z * M, -y * M);
 const qs = new URLSearchParams(location.search);
 const LOOKS = [['white', 'White model', 'White'], ['flat', 'Flat colour', 'Flat'], ['material', 'Material', 'Material'], ['rich', 'Rich', 'Rich']];      // the four realism stops: key, name on saved files and sheets, name on its segment
 const lookName = (k = st.look) => (LOOKS.find((l) => l[0] === k) || LOOKS[0])[1], slug = (t) => t.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-const st = { opts: { ...DEFAULTS }, look: 'white', layers: { planting: true, glass: true, finger: true, sauna: true, screen: true, water: true, labels: false },
+const st = { opts: { ...DEFAULTS }, look: 'white', layers: { planting: true, glass: true, finger: true, sauna: true, screen: true, water: true, people: true, labels: false },
   mode: 'orbit', view: 'overview', lens: 26, eye: 1600, yaw: 0, pitch: 0, photo: null, incPhoto: false, stand: false, tape: false, tapePts: [], measures: [], names: !!qs.get('names'), sun: null, saved: [] };
 if (qs.get('opt')) for (const kv of qs.get('opt').split(',')) { const [k, v] = kv.split(':'); st.opts[k] = isNaN(+v) ? v : +v; }
 if (qs.get('look')) { const l = qs.get('look') === 'plain' ? 'white' : qs.get('look'); st.look = LOOKS.some((x) => x[0] === l) ? l : 'white'; } else if (!qs.get('check') && !qs.get('shot')) st.look = 'material';
@@ -38,6 +39,8 @@ const hemi = new THREE.HemisphereLight(0xffffff, 0xbdb9b0, 1.15); scene.add(hemi
 const sun = new THREE.DirectionalLight(0xffffff, 2.2); sun.castShadow = true;
 sun.shadow.mapSize.set(mobile ? 2048 : 4096, mobile ? 2048 : 4096); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02;
 Object.assign(sun.shadow.camera, { left: -26, right: 26, top: 26, bottom: -26, near: 1, far: 140 }); scene.add(sun, sun.target);
+sun.shadow.camera.layers.enable(1);      // layer 1: the people's plain shadow stand-ins, drawn into the shadow only
+const crowd = new Crowd(7); scene.add(crowd.group);      // the eight people (people.js). Not in root, so taps, sizes and checks never hit them
 function skyTex() { const c = document.createElement('canvas'); c.width = 4; c.height = 256; const g = c.getContext('2d'), gr = g.createLinearGradient(0, 0, 0, 256); gr.addColorStop(0, '#5f97cf'); gr.addColorStop(0.55, '#b9d6ea'); gr.addColorStop(1, '#e9eef0'); g.fillStyle = gr; g.fillRect(0, 0, 4, 256); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; }
 const SKY = skyTex(), PAPER = new THREE.Color('#f1f0ec');
 let RICHSKY = null;
@@ -50,7 +53,7 @@ function richSky() {             // Rich stop only: a sky with a horizon, also u
 let root = null, G = null, VIEWS = [];
 function rebuild() {
   if (root) { scene.remove(root); root.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); }
-  root = build(st.opts); G = root.userData.G; VIEWS = views(G); scene.add(root);
+  root = build(st.opts); G = root.userData.G; VIEWS = views(G); scene.add(root); crowd.setWorld(root); root.userData.layers.people = crowd.group;
   applyLook(); applyLayers(); clearTape(); placeSun(); notes();
 }
 function backdrop() { const rich = st.look === 'rich'; scene.background = rich && st.mode !== 'plan' ? (RICHSKY || (RICHSKY = richSky())) : rich || st.look === 'material' ? SKY : PAPER; }
@@ -112,7 +115,7 @@ function layout() { if (st.mode === 'walk') applyLens(); fitCard(); fitPanel(); 
 function setMode(m) { st.mode = m; backdrop(); camera = m === 'plan' ? ortho : persp; orbit.enabled = m === 'orbit'; planCtl.enabled = m === 'plan'; applyLens(); }
 function walkCam() { persp.rotation.set(0, 0, 0); persp.rotation.order = 'YXZ'; persp.rotation.y = st.yaw; persp.rotation.x = st.pitch; }
 function standAt(x, y, zSurface, look) {
-  setMode('walk'); st.pos = [x, y, zSurface]; persp.position.copy(V(x, y, zSurface + st.eye));
+  setMode('walk'); st.pos = [x, y, zSurface]; wk.g = null; wk.v = [0, 0]; wk.glide = null; persp.position.copy(V(x, y, zSurface + st.eye));
   if (look) { const d = V(look[0], look[1], look[2]).sub(persp.position); st.yaw = Math.atan2(-d.x, -d.z); st.pitch = Math.atan2(d.y, Math.hypot(d.x, d.z)); }
   walkCam(); markView();
 }
@@ -154,6 +157,7 @@ function fitCard() {              // the card stays under the header mark; if it
   if (end > 0) { cb.style.flex = 'none'; cb.style.maxHeight = Math.ceil(end + 12) + 'px'; } c.classList.add('more');
 }
 function hideCard() { $('#card').hidden = true; }
+function camSync() { document.body.classList.toggle('camoff', !$('#panel').hidden || !$('#card').hidden || $('#toast').style.display === 'block'); }      // the camera button steps aside while the panel, a card or a toast line (Saving…, the share-sheet line) is up; the opening, the save-it sheet and the cards hide it by their body class
 const bbOf = (n) => { const o = typeof n === 'string' ? root.getObjectByName(n) : n; if (!o) return null; o.geometry.computeBoundingBox(); const b = o.geometry.boundingBox; return { o, x0: b.min.x / M, x1: b.max.x / M, y0: -b.max.z / M, y1: -b.min.z / M, z0: b.min.y / M, z1: b.max.y / M, cx: (b.min.x + b.max.x) / 2 / M, cy: -(b.min.z + b.max.z) / 2 / M }; };
 // Level = top of the shape above the pool beam (z = 0). Only the deck and what stands on it have a level in the brief; section 34.2 lists every other finished level as open.
 function level(o) { const z = Math.round(bbOf(o).z1), firm = /^(deck$|lid$|gus[CD]|poolBeam|poolShell|sauna|cradle)/.test(o.name);
@@ -201,6 +205,7 @@ canvas.addEventListener('pointerup', (e) => { if (!down || e.pointerId !== down.
   tapAt(e.clientX, e.clientY); });
 function tapAt(x, y) {          // one tap on the picture. With the panel open it only shuts the panel.
   if (!$('#panel').hidden) { closePanel(); return; }
+  if (wkGlideTap(x, y)) return;
   const h = pick(x, y); if (!h) { hideCard(); return; } if (st.tape) tapeTap(h, x, y); else if (st.stand) standTap(h); else showCard(h);
 }
 
@@ -222,12 +227,12 @@ function fitLabels(k = 1) {       // a dimension label shows only when its text 
   for (const e of list.sort((a, b) => b.d.em - a.d.em)) if (!kept.some((q) => hit(e.r, q))) { kept.push(e.r); e.g.visible = true; e.d.rect = e.r; }
 }
 function renderBig(longSide) {     // a picture of exactly the view: the whole screen, or the frame alone when standing with a frame (phone, or a photo)
-  fitNear(); const W = stage.clientWidth, H = stage.clientHeight, R = viewRect(), k = longSide / Math.max(R.w, R.h), pr = renderer.getPixelRatio(), part = R.w < W - 0.5 || R.h < H - 0.5;
+  const ringWas = wkRing.visible; wkRing.visible = false; fitNear(); const W = stage.clientWidth, H = stage.clientHeight, R = viewRect(), k = longSide / Math.max(R.w, R.h), pr = renderer.getPixelRatio(), part = R.w < W - 0.5 || R.h < H - 0.5;
   renderer.setPixelRatio(1); renderer.setSize(Math.round(R.w * k), Math.round(R.h * k), false); if (part) { if (camera === persp) persp.setViewOffset(W, H, R.x - st.off[0], R.y - st.off[1], R.w, R.h); else ortho.setViewOffset(W, H, R.x, R.y, R.w, R.h); } fitLabels(k); renderer.render(scene, camera);
   const out = document.createElement('canvas'); out.width = canvas.width; out.height = canvas.height; const g = out.getContext('2d'); g.drawImage(canvas, 0, 0);
   if (st.photo && st.incPhoto && st.mode === 'walk') { g.globalAlpha = $('#mix').value / 100; g.drawImage($('#photo'), 0, 0, out.width, out.height); g.globalAlpha = 1; }
   if (part) { if (camera === persp) applyLens(); else ortho.clearViewOffset(); } if (st.names) drawNames(g, out.width, out.height);
-  renderer.setPixelRatio(pr); renderer.setSize(W, H, false); fitLabels(); renderer.render(scene, camera);
+  renderer.setPixelRatio(pr); renderer.setSize(W, H, false); fitLabels(); wkRing.visible = ringWas; renderer.render(scene, camera);
   return out;
 }
 function dataToFile(url, name) { const b = atob(url.split(',')[1]), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return new File([u], name, { type: 'image/png' }); }
@@ -457,7 +462,7 @@ const IC = { menu: '<path d="M3.5 6.2h13M3.5 10h13M3.5 13.8h13"/>', chev: '<path
 const icon = (n, c = '') => `<svg class="i ${c}" viewBox="0 0 20 20" aria-hidden="true">${IC[n]}</svg>`;
 const PARENT = { numbers: 'menu', more: 'menu', questions: 'numbers', notdrawn: 'numbers', show: 'more', options: 'more', stand: 'more', share: 'more', sun: 'more', photo: 'stand', saved: 'share' };      // every page but the first has a Back row that names its parent
 const TITLE = { menu: 'Menu', numbers: 'Numbers', more: 'More', stand: 'Stand settings', share: 'Save and share' };
-const LN = { planting: 'Planting', glass: 'Pool fence', finger: 'Finger fence', sauna: 'Sauna', screen: 'Screen', water: 'Water feature', labels: 'Labels' };
+const LN = { planting: 'Planting', glass: 'Pool fence', finger: 'Finger fence', sauna: 'Sauna', screen: 'Screen', water: 'Water feature', people: 'People', labels: 'Labels' };
 let page = 'menu', markOpts = () => {};
 const rGo = (label, to) => `<button class="row" data-go="${to}" data-t="go-${to}"><span class="l">${label}</span><span class="v" data-val="${to}"></span>${icon('chev', 'chev')}</button>`;
 const rAct = (label, id, t, sub = '') => `<button class="row${sub ? ' tall' : ''}" id="${id}" data-t="${t}"><span class="l">${label}${sub ? `<span class="sub">${sub}</span>` : ''}</span></button>`;
@@ -474,7 +479,7 @@ function chrome() {               // the panel's pages. Nothing here needs the b
     + pg('questions', `<div id="qList">${QUESTIONS.map((q) => `<details><summary>${q.t}</summary><p>${q.d}</p></details>`).join('')}</div>`)
     + pg('notdrawn', `<div id="ndList"><p class="note">${nd.length} numbers the model does not draw.</p>${nd.map((r) => `<p class="nd"><b>${r.item} (${r.brief}).</b> ${r.nd}</p>`).join('')}</div>`) + '</div>'
     + pg('more', rGo('Show', 'show') + rGo('Options', 'options') + rGo('Stand settings', 'stand') + rGo('Save and share', 'share') + rGo('Sun and shade', 'sun') + rAct('How it works', 'tourBtn', 'tour-open'))
-    + pg('show', `<div class="grid2">${Object.entries(LN).filter(([k]) => k !== 'labels').map(([k, n]) => rSw(n, `data-layer="${k}" data-t="layer-${k}"`)).join('')}</div>` + rSw('Labels', 'data-layer="labels" data-t="layer-labels"'))
+    + pg('show', `<div class="grid2">${Object.entries(LN).filter(([k]) => k !== 'labels' && k !== 'people').map(([k, n]) => rSw(n, `data-layer="${k}" data-t="layer-${k}"`)).join('')}</div>` + rSw('People', 'data-layer="people" data-t="layer-people"') + rSw('Labels', 'data-layer="labels" data-t="layer-labels"'))
     + pg('options', `<div id="optList">${OPTIONS.map((o) => `<div class="opt"><div class="ol">${o.label}<span class="sub">Brief ${o.sec}</span></div>` + (segOk(o)
       ? `<div class="seg">${o.choices.map((c) => `<button data-opt="${o.key}" data-v="${c.v}" data-t="opt-${o.key}-${c.v}" aria-pressed="false">${withMm(c.l)}</button>`).join('')}</div><div class="sub" data-optnote="${o.key}"></div>`
       : o.choices.map((c) => `<button class="row tall" data-opt="${o.key}" data-v="${c.v}" data-t="opt-${o.key}-${c.v}" aria-pressed="false"><span class="dot"></span><span class="l"><span class="n">${withMm(c.l)}</span><span class="sub">${c.s}</span></span></button>`).join('')) + '</div>').join('')}</div>`)
@@ -541,6 +546,9 @@ function ui() {
   $$('[data-look]').forEach((b) => (b.onclick = () => { st.look = b.dataset.look; applyLook(); }));
   $('#standSw').onclick = () => arm(st.stand ? null : 'stand'); $('#tape').onclick = () => arm(st.tape ? null : 'tape');
   $('#save').onclick = () => { closePanel(); saveView(); };
+  const camTap = () => { if ($('#toast').style.display === 'block' && $('#toast').textContent === 'Saving…') return; closePanel(); saveView(); };      // the camera button: one tap does what Menu, Save this view does (a second tap while it is saving does nothing)
+  $('#cam').onclick = camTap; $('#camBar').onclick = camTap;      // #cam: the round glass button (phone, iPad); #camBar: the word in the bottom row (a computer with a mouse)
+  for (const [el, a] of [[$('#panel'), 'hidden'], [$('#card'), 'hidden'], [$('#toast'), 'style']]) new MutationObserver(camSync).observe(el, { attributes: true, attributeFilter: [a] }); camSync();
   $$('[data-layer]').forEach((b) => (b.onclick = () => { st.layers[b.dataset.layer] = !st.layers[b.dataset.layer]; applyLayers(); })); applyLayers();
   $('#sheetBtn').onclick = saveSheet; $('#linkBtn').onclick = copyLink; $('#promptBtn').onclick = copyPrompt;
   markOpts = () => { $$('[data-opt]').forEach((b) => b.setAttribute('aria-pressed', String(st.opts[b.dataset.opt]) === b.dataset.v)); for (const n of $$('[data-optnote]')) n.textContent = OPTIONS.find((o) => o.key === n.dataset.optnote).choices.find((c) => String(c.v) === String(st.opts[n.dataset.optnote])).s; };
@@ -569,20 +577,114 @@ function ui() {
   markLens(); showPage('menu');
 }
 
+// ---------- easier walking (walk-v1 mock, 8 Dec) ----------
+// Tap the ground and you glide there at walking pace (always on, 8 Dec part 6d, copied from show/walk-v1). Keys W/S or up/down walk, left/right turn, A/D step sideways. Drag the picture to look.
+// Collision: raycasts against the model's own meshes. Knee and chest rays across the body's width stop walls, fences, glass and screens;
+// a ray down just ahead finds the ground (steps follow it), and refuses water, a drop or a step too tall.
+const WK = { SPEED: 1400, R: 250, STEP_UP: 320, DROP: 450, TURN: 1.1 };      // mm/s, body radius mm, tallest step up, deepest step down, rad/s at full push
+const wk = { v: [0, 0], turn: 0, keys: new Set(), glide: null, last: 0, g: null, mode: '', hinted: false, stuck: 0, moved: false, log: [] };
+let wkCol = null, wkColRoot = null;
+function wkColliders() {
+  if (wkColRoot !== root) { wkColRoot = root; wkCol = []; root.traverse((o) => { if (o.isMesh && o.name && !/^(plant|bush|saunaFootprint)$/.test(o.name)) wkCol.push(o); }); }
+  return wkCol;
+}
+const wkShown = (o) => { for (let p = o; p; p = p.parent) if (!p.visible) return /^glass/.test(o.name); return true; };      // a hidden layer does not stop you, except the pool glass (it is there in real life)
+const wkRay = new THREE.Raycaster();
+function wkHit(o, d, far) { wkRay.set(o, d); wkRay.far = far; wkRay.near = 0; return wkRay.intersectObjects(wkColliders(), false).find((h) => wkShown(h.object)) || null; }
+function wkGround(x, y, z) {      // the surface under (x, y), searched from just above your feet (z = your ground now). mm. null = nothing to stand on.
+  const h = wkHit(V(x, y, z + 600), new THREE.Vector3(0, -1, 0), 4);
+  if (!h) return null;
+  return { z: h.point.y / M, water: /water/i.test(h.object.name) || h.object.userData.mk === 'water', name: h.object.name };
+}
+function wkBlocked(x, y, z, dx, dy) {      // walls, fences, glass: rays at knee and chest height across the body's width, as far as the body reaches this step
+  const len = Math.hypot(dx, dy); if (len < 1e-6) return false;
+  const ux = dx / len, uy = dy / len, px = -uy, py = ux, far = (WK.R + len) * M, dir = V(ux, uy, 0).normalize();
+  for (const hz of [z + 350, z + 900]) {
+    const side = (sg) => { const h = wkHit(V(x, y, hz), V(px * sg, py * sg, 0).normalize(), 0.24); return h ? h.distance / M - 20 : 240; };      // how far the body's width reaches each side before a wall: rays never start inside one
+    const l = side(-1), r = side(1);
+    for (let o = -240; o <= 240; o += 60) { if (o < -l || o > r) continue; if (wkHit(V(x + px * o, y + py * o, hz), dir, far)) return true; }
+  }
+  return false;
+}
+function wkTry(dx, dy) {          // one step; true if it was taken
+  const [x, y] = st.pos, z = wk.g == null ? st.pos[2] : wk.g, len = Math.hypot(dx, dy); if (len < 1e-6) return true;
+  if (wkBlocked(x, y, z, dx, dy)) return false;
+  const nx = x + dx, ny = y + dy, ahead = wkGround(nx + dx / len * WK.R * 0.8, ny + dy / len * WK.R * 0.8, z), under = wkGround(nx, ny, z);
+  for (const g of [ahead, under]) if (!g || g.water || g.z > z + WK.STEP_UP || g.z < z - WK.DROP) return false;
+  st.pos[0] = nx; st.pos[1] = ny; wk.g = under.z; return true;
+}
+function wkMove(dx, dy) { if (wkTry(dx, dy)) return true; if (Math.abs(dx) > 0.01 && wkTry(dx, 0)) return true; if (Math.abs(dy) > 0.01 && wkTry(0, dy)) return true; return false; }      // blocked: slide along the wall
+const wkTyping = () => /^(INPUT|SELECT|TEXTAREA)$/.test((document.activeElement || {}).tagName || '');
+addEventListener('keydown', (e) => { if (wkTyping() || e.metaKey || e.ctrlKey || e.altKey) return; const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+  if (['w', 'a', 's', 'd', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(k)) { if (st.mode !== 'walk') return; wk.keys.add(k); wk.glide = null; e.preventDefault(); } });
+addEventListener('keyup', (e) => { const k = e.key.length === 1 ? e.key.toLowerCase() : e.key; wk.keys.delete(k); });
+addEventListener('blur', () => wk.keys.clear());
+// the glide target: a thin pale ring on the ground (not in saved pictures)
+const wkRing = new THREE.Mesh(new THREE.RingGeometry(0.2, 0.25, 48), new THREE.MeshBasicMaterial({ color: 0xF7F6F3, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide }));
+wkRing.rotation.x = -Math.PI / 2; wkRing.visible = false; wkRing.renderOrder = 5; scene.add(wkRing);
+function wkFloorHit(cx, cy) { const h = pick(cx, cy); if (!h || !h.face) return null; const n = h.face.normal.clone().transformDirection(h.object.matrixWorld); if (n.y < 0.7 || /water/i.test(h.object.name)) return null; return h; }
+function wkGlideTap(cx, cy) {      // ?w=glide: a tap on the ground while standing glides you there. Anything else: the usual card.
+  if (st.mode !== 'walk' || st.tape || st.stand) return false;
+  const h = wkFloorHit(cx, cy); if (!h) return false;
+  const p = h.point; wk.glide = { x: p.x / M, y: -p.z / M, t: performance.now() }; wk.stuck = 0; hideCard();
+  wkRing.position.set(p.x, p.y + 0.012, p.z); wkRing.material.opacity = 0.9; wkRing.visible = true; return true;
+}
+canvas.addEventListener('pointermove', (e) => {      // computer, glide: the ring follows the pointer over the ground, so you can see where a click takes you
+  if (st.mode !== 'walk' || e.pointerType !== 'mouse' || e.buttons || wk.glide) return;
+  const h = wkFloorHit(e.clientX, e.clientY); if (!h) { wkRing.visible = false; return; } wkRing.position.set(h.point.x, h.point.y + 0.012, h.point.z); wkRing.material.opacity = 0.55; wkRing.visible = true; });
+canvas.addEventListener('pointerleave', () => { if (!wk.glide) wkRing.visible = false; });
+function wkHint() {      // once only, the first time you stand: waits while the how-it-works cards are up
+  const LSg = (v) => { try { return v === undefined ? localStorage.getItem('glide-hint') : localStorage.setItem('glide-hint', v); } catch (e) { return null; } };
+  if (LSg() || qs.get('check') || qs.get('shot')) return;
+  if (st.mode !== 'walk') return; if (document.body.classList.contains('tour') || document.body.classList.contains('pre') || document.body.classList.contains('hs')) { setTimeout(wkHint, 1500); return; }
+  LSg('1'); const touch = matchMedia('(pointer: coarse)').matches;
+  toast(touch ? 'Tap the ground to walk there. Drag to look around.' : 'Click the ground to walk there, or use the arrow keys. Drag to look around.', 4200);
+}
+function walkStep() {
+  const now = performance.now(), dt = Math.min(0.25, wk.last ? (now - wk.last) / 1000 : 0); wk.last = now;
+  const walking = st.mode === 'walk' && st.pos;
+  if (st.mode !== wk.mode) { if (st.mode === 'walk') { wk.g = null; wk.v = [0, 0]; wk.turn = 0; wk.glide = null; if (!wk.hinted) { wk.hinted = true; setTimeout(wkHint, 300); } } else { wk.glide = null; wkRing.visible = false; } wk.mode = st.mode; }
+  if (!walking || !dt) return;
+  if (wk.g == null) wk.g = st.pos[2];      // standing still changes nothing; the ground is found from the first step
+  const K = wk.keys, f = [-Math.sin(st.yaw), Math.cos(st.yaw)], r = [Math.cos(st.yaw), Math.sin(st.yaw)];
+  let fwd = (K.has('w') || K.has('ArrowUp') ? 1 : 0) - (K.has('s') || K.has('ArrowDown') ? 1 : 0), side = (K.has('d') ? 1 : 0) - (K.has('a') ? 1 : 0), turn = (K.has('ArrowLeft') ? 1 : 0) - (K.has('ArrowRight') ? 1 : 0);
+  let tv = [(f[0] * fwd + r[0] * side) * WK.SPEED, (f[1] * fwd + r[1] * side) * WK.SPEED]; const tm = Math.hypot(tv[0], tv[1]); if (tm > WK.SPEED) tv = [tv[0] / tm * WK.SPEED, tv[1] / tm * WK.SPEED];
+  let moved = false; const n = Math.ceil(dt * 30), h = dt / n;      // small steps, so a slow phone still walks at true pace and never skips a wall
+  for (let i = 0; i < n; i++) {
+    if (wk.glide && !fwd && !side) { const dx = wk.glide.x - st.pos[0], dy = wk.glide.y - st.pos[1], d = Math.hypot(dx, dy);
+      if (d < 40) { wk.glide = null; tv = [0, 0]; } else { const sp = Math.min(WK.SPEED, Math.sqrt(2 * 1600 * d)); tv = [dx / d * sp, dy / d * sp]; } }
+    const a = 1 - Math.exp(-h * 6); wk.v[0] += (tv[0] - wk.v[0]) * a; wk.v[1] += (tv[1] - wk.v[1]) * a;      // smooth start and stop: about half a second to full pace
+    if (Math.hypot(wk.v[0], wk.v[1]) < 2 && !tm && !wk.glide) wk.v = [0, 0];
+    wk.turn += (turn * WK.TURN - wk.turn) * (1 - Math.exp(-h * 8)); if (Math.abs(wk.turn) < 1e-4 && !turn) wk.turn = 0;
+    if (wk.turn) { st.yaw += wk.turn * h; moved = true; }
+    const sx = wk.v[0] * h, sy = wk.v[1] * h;
+    if (Math.hypot(sx, sy) > 0.01) { const before = [st.pos[0], st.pos[1]];
+      if (!wkMove(sx, sy)) { wk.v = [wk.v[0] * 0.3, wk.v[1] * 0.3]; }
+      const went = Math.hypot(st.pos[0] - before[0], st.pos[1] - before[1]); if (went > 0.01) moved = true;
+      if (wk.glide) { wk.stuck = went < Math.hypot(sx, sy) * 0.3 ? wk.stuck + h : 0; if (wk.stuck > 0.35) { if (Math.hypot(wk.glide.x - st.pos[0], wk.glide.y - st.pos[1]) > 600) toast('Something is in the way. Tap a spot nearer to you.'); wk.glide = null; wk.v = [0, 0]; } } }
+  }
+  if (!wk.glide && wkRing.material.opacity > 0.6) wkRing.visible = false;      // the target ring goes when you arrive (the fainter pointer ring stays)
+  st.pos[2] += (wk.g - st.pos[2]) * (1 - Math.exp(-Math.min(dt, 0.05) * 10));      // eye height eases up and down steps: no jumps
+  persp.position.copy(V(st.pos[0], st.pos[1], st.pos[2] + st.eye)); walkCam();
+  if (moved && st.view) { st.view = ''; markView(); }
+}
+window.__walk = { wk, WK, wkGround, wkBlocked, get pos() { return st.pos && st.pos.slice(); } };
+
 // ---------- go ----------
 document.title = NAME; $('header h1').textContent = NAME; { const m = document.querySelector('meta[name="apple-mobile-web-app-title"]'); if (m) m.content = NAME; }
 chrome(); rebuild(); ui(); size(); go(qs.get('view') || 'overview');
+if (qs.get('check') || qs.get('shot')) { crowd.run(12); crowd.frozen = true; }      // check pictures: the same 12 seconds of walking every time, then still
 function fromLink() { if (qs.get('at')) applyAt(qs.get('at')); else if (qs.get('cam')) { const c = qs.get('cam').split(',').map(Number); st.lens = c[6] || 26; standAt(c[0], c[1], c[2] - st.eye, [c[3], c[4], c[5]]); applyLens(); } }
 fromLink();
 if ((qs.get('at') || qs.get('cam')) && !qs.get('check') && !qs.get('shot')) { const mo = new MutationObserver(() => { if (!document.body.classList.contains('pre')) { mo.disconnect(); fromLink(); } }); mo.observe(document.body, { attributes: true, attributeFilter: ['class'] }); }     // the opening fly-in moves the camera: put the linked view back when it lands
 addEventListener('resize', size); if (window.visualViewport) visualViewport.addEventListener('resize', layout); if (document.fonts) document.fonts.ready.then(layout);
-function tick() { if (st.mode === 'orbit') orbit.update(); else if (st.mode === 'plan') planCtl.update(); fitNear();
+function tick() { walkStep(); crowd.update(performance.now() / 1000, st.mode === 'plan'); if (st.mode === 'orbit') orbit.update(); else if (st.mode === 'plan') planCtl.update(); fitNear();
   const u = st.mode === 'plan' ? (ortho.top - ortho.bottom) / ortho.zoom / stage.clientHeight : 2 * Math.tan(persp.fov * Math.PI / 360) / stage.clientHeight; for (const o of tapeGroup.children) if (o.isSprite) o.scale.setScalar(o.userData.px * u);
   fitLabels();
   renderer.render(scene, camera); }
 let holdRender = false;      // the opening's colour spread pauses the 3D render: the camera is still and the last frame stays on screen
 (function loop() { requestAnimationFrame(loop); if (!holdRender) tick(); })();
-window.__app = { st, frameRect, renderBig, measure: () => measure(root), go, rebuild, schedule, viewLink, applyLink, makeSheet, nameTags, get G() { return G; } };
+window.__app = { st, crowd, frameRect, renderBig, measure: () => measure(root), go, rebuild, schedule, viewLink, applyLink, makeSheet, nameTags, get G() { return G; } };
 
 // ---------- check modes (used by the scripts in ../checks) ----------
 async function checks() {
@@ -627,12 +729,14 @@ async function selftest() {
       const b = $('#enter'), br = b.getBoundingClientRect(), mk = sp.querySelector('img').getBoundingClientRect(), sg = stage.getBoundingClientRect(), ov = $('#greyc');
       const probe = document.createElement('div'); probe.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)'; document.body.appendChild(probe); const sT = probe.getBoundingClientRect().height - (parseFloat(cs(probe).paddingBottom) || 0), sB = parseFloat(cs(probe).paddingBottom) || 0; probe.remove();
       ok('opening: dog mark 30px, 20px from the left, 16px below the safe area', /mark\.svg$/.test(sp.querySelector('img').getAttribute('src')) && near(mk.width, 30) && near(mk.height, 30) && near(mk.left, 20) && near(mk.top, 16 + sT), `${mk.left},${mk.top} ${mk.width}×${mk.height}`); mk0 = mk;
-      ok('opening: the button is 48 tall, no wider than 320, centred inside 20px gutters, 32px above the bottom safe area, 17px 500', near(br.height, 48) && br.width <= 320.5 && near(br.width, Math.min(320, sg.width - 40)) && near(br.left + br.width / 2, sg.width / 2) && near(sg.bottom - br.bottom, 32 + sB, 1) && cs(b).fontSize === '17px' && cs(b).fontWeight === '500', `${br.left},${br.width}×${br.height}, ${sg.bottom - br.bottom} above the bottom`);
+      if (innerWidth >= 900) { const pb = cs(b, '::before'); ok('opening on a computer-wide screen: Enter is a compact black pill (48 tall, 40px each side, radius 24, soft shadow) in the centre of the screen, within 2px, 17px 500', near(br.height, 48) && br.width < 320 && (parseFloat(cs(b).paddingLeft) + parseFloat(cs(b).borderLeftWidth)) === 40 && (parseFloat(cs(b).paddingRight) + parseFloat(cs(b).borderRightWidth)) === 40 && near(parseFloat(cs(b, '::before').width), br.width, 0.6) && pb.borderTopLeftRadius === '24px' && /30px/.test(pb.boxShadow) && pb.backgroundColor === cs(document.querySelector('#hs .ok')).backgroundColor && near(br.left + br.width / 2, sg.left + sg.width / 2, 2) && near(br.top + br.height / 2, sg.top + sg.height / 2, 2) && cs(b).fontSize === '17px' && cs(b).fontWeight === '500', `${Math.round(br.left)},${Math.round(br.top)} ${Math.round(br.width)}×${br.height}; centre ${Math.round(br.left + br.width / 2)},${Math.round(br.top + br.height / 2)} vs ${Math.round(sg.left + sg.width / 2)},${Math.round(sg.top + sg.height / 2)}; ${pb.backgroundColor} ${pb.boxShadow}`); }
+      else ok('opening: the button is 48 tall, no wider than 320, centred inside 20px gutters, 32px above the bottom safe area, 17px 500', near(br.height, 48) && br.width <= 320.5 && near(br.width, Math.min(320, sg.width - 40)) && near(br.left + br.width / 2, sg.width / 2) && near(sg.bottom - br.bottom, 32 + sB, 1) && cs(b).fontSize === '17px' && cs(b).fontWeight === '500', `${br.left},${br.width}×${br.height}, ${sg.bottom - br.bottom} above the bottom`);
       const hr = b.getBoundingClientRect(), pts = [[hr.left + 4, hr.top + 4], [hr.right - 4, hr.top + 4], [hr.left + 4, hr.bottom - 4], [hr.right - 4, hr.bottom - 4], [hr.left + hr.width / 2, hr.top + hr.height / 2]], hits = pts.map(([x, y]) => { const e = document.elementFromPoint(x, y); return !!e && (e === b || b.contains(e)); });
       ok('opening: the whole Enter button takes a tap: its four corners (4px in) and its centre all land on it', hits.every(Boolean), hits.map((v, k) => v ? 'ok' : (document.elementFromPoint(...pts[k]) || {}).tagName).join(' '));
       ok('opening: once ready the button reads Enter and stops pulsing', b.textContent === 'Enter' && cs(b).animationName === 'none' && cs(b).opacity === '1' && !b.hasAttribute('aria-busy'), `${b.textContent} ${cs(b).animationName} ${cs(b).opacity}`);
       ok('opening: before Enter the grey copy of the yard covers the screen and the controls wait', !!ov && ov.width > 0 && ov.width === canvas.width && ov.height === canvas.height && document.body.classList.contains('grabbed') && document.body.classList.contains('pre') && cs($('#bar')).opacity === '0' && cs(document.querySelector('header')).opacity === '0', `${ov && ov.width}×${ov && ov.height} vs ${canvas.width}×${canvas.height} / ${document.body.className}`);
-      b.click(); const mid = !!$('#greyc') && sp.classList.contains('go') && cs(b).pointerEvents === 'none';      // read straight after the press: in the headless runs time can jump
+      const bc = Math.round(br.left + br.width / 2) + ',' + Math.round(br.top + br.height / 2); b.click(); const from = sp.dataset.from, mid = !!$('#greyc') && sp.classList.contains('go') && cs(b).pointerEvents === 'none';
+      ok('opening: the colour spreads out from the centre of the Enter button, wherever the button is', rm || (!!from && from.split(',').every((v, k) => Math.abs(+v - +bc.split(',')[k]) <= 1)), `from ${from}, button centre ${bc}`);      // read straight after the press: in the headless runs time can jump
       for (let i = 0; i < 160 && $('#splash'); i++) await wait(50); await wait(700);
       const c0 = $('#chips .chip'), r0 = c0.getBoundingClientRect(), at = document.elementFromPoint(r0.left + r0.width / 2, r0.top + r0.height / 2);
       ok('opening: after Enter the button fades, the grey copy is gone once the colour has spread, and the controls are there to tap', (mid || rm) && !$('#greyc') && !$('#splash') && !document.body.classList.contains('pre') && cs($('#bar')).visibility === 'visible' && !!at && c0.contains(at) && st.mode === 'orbit' && orbit.enabled, `mid ${mid} / ${document.body.className} / ${at && at.tagName}`); } }
@@ -693,6 +797,36 @@ async function selftest() {
   ok('Show: six switches in two columns, then Labels', $$('.pg[data-page="show"] .grid2 [role=switch]').length === 6 && $('.pg[data-page="show"] > [data-layer="labels"]') && $('[data-val="show"]').textContent === 'All on');
   for (const o of OPTIONS) for (const c of [...o.choices].reverse()) { click(`opt-${o.key}-${c.v}`); await wait(); ok(`option ${o.key}=${c.v}`, String(st.opts[o.key]) === String(c.v)); }
   ok('options back to defaults', JSON.stringify(st.opts) === JSON.stringify(DEFAULTS));
+  { // the eight people (people.js, 10 Dec part 7a)
+    const v0 = st.view, m0 = st.mode, P = crowd.people, shown = (o) => { for (let q = o; q; q = q.parent) if (!q.visible) return false; return true; }, meshes = (p) => { const a = []; p.g.traverse((o) => { if (o.isMesh && o.layers.mask === 1) a.push(o); }); return a; };
+    ok('people: eight figures in the yard, ids only, no names', P.length === 8 && P.every((p) => /^p[1-8]$/.test(p.spec.id) && !('name' in p.spec) && p.g.parent === crowd.inner && meshes(p).length > 5) && crowd.group.parent === scene, P.map((p) => p.spec.id).join());
+    const row = $('.pg[data-page="show"] > [data-layer="people"]');
+    ok('People switch: its own row in Show, after the six, before Labels, same switch as the rest, on by default', row && row.getAttribute('role') === 'switch' && row.className === $('[data-layer="labels"]').className && row.nextElementSibling === $('.pg[data-page="show"] > [data-layer="labels"]') && row.previousElementSibling === $('.pg[data-page="show"] .grid2') && row.getAttribute('aria-checked') === 'true' && st.layers.people === true && P.every((p) => meshes(p).every(shown)));
+    click('layer-people'); ok('People off hides every figure (and its shadow)', st.layers.people === false && !crowd.group.visible && P.every((p) => meshes(p).every((m) => !shown(m))) && /hide=people/.test(viewLink()) && $('[data-val="show"]').textContent === '1 off');
+    click('layer-people'); ok('People on again shows all eight', st.layers.people === true && crowd.group.visible && P.every((p) => meshes(p).every(shown)) && !/hide=people/.test(viewLink()));
+    go('plan'); tick(); const inPlan = crowd.inner.visible; go('alfresco'); tick(); ok('people are left out of the Plan view only (it is the to-scale drawing); back in every other view', inPlan === false && crowd.inner.visible === true);
+    renderer.info.autoReset = true; renderer.render(scene, camera); const tOn = renderer.info.render.triangles; click('layer-people'); renderer.render(scene, camera); const tOff = renderer.info.render.triangles; click('layer-people'); renderer.render(scene, camera);
+    const extra = tOn - tOff; window.__peopleInfo = { tOn, tOff, extra, figures: Math.round(crowd.triangles()) }; console.log(`people triangles: ${tOn} on, ${tOff} off, ${extra} extra (figures ${Math.round(crowd.triangles())})`);
+    ok('people add no more than 40,000 triangles to a frame (target about 25,000)', extra > 0 && extra <= 40000, `${tOn} on, ${tOff} off, ${extra} extra`);
+    // 60 seconds of walking, fast-forwarded, sampled every 0.1s
+    const solidRe = /^(glass|finger|fence|divideFence|privacyFence|house|garage|alf|sauna|cladding|post\d|batten\d|bowl$|recess|kitchen|granny|office|street|front|balcony|cradle)/, solids = crowd.solids.filter((q) => solidRe.test(q.o.name)), wet = crowd.col.filter((o) => /water/i.test(o.name)).map((o) => new THREE.Box3().setFromObject(o));
+    const run = (sec) => { crowd.reset(); const out = []; for (let k = 0; k < sec * 10; k++) { crowd.step(0.1); out.push(P.map((p) => [Math.round(p.x), Math.round(p.y)])); } return out; };
+    crowd.reset(); const inWall = [], inPool = [], dist = P.map(() => 0), prev = P.map((p) => [p.x, p.y, p.z]), seg = new THREE.Ray(), hitP = new THREE.Vector3(); let minGap = Infinity, maxPace = 0, faced = true;
+    for (let k = 0; k < 600; k++) { crowd.step(0.1);
+      P.forEach((p, i) => { const [x0, y0, z0] = prev[i], d = Math.hypot(p.x - x0, p.y - y0); dist[i] += d; maxPace = Math.max(maxPace, d / 0.1);
+        for (const hz of [350, 900]) { const a = V(x0, y0, z0 + hz), b = V(p.x, p.y, p.z + hz); if (d > 0) seg.set(a, b.clone().sub(a).normalize());
+          for (const q of solids) { if (q.box.containsPoint(b) || (d > 0 && seg.intersectBox(q.box, hitP) && hitP.distanceTo(a) <= a.distanceTo(b))) { inWall.push(`${p.spec.id} ${q.o.name} t=${(k / 10).toFixed(1)}`); break; } } }
+        const g = crowd.ground(p.x, p.y, p.z); if (!g.ok || wet.some((w) => p.x * M >= w.min.x && p.x * M <= w.max.x && -p.y * M >= w.min.z && -p.y * M <= w.max.z)) inPool.push(`${p.spec.id} t=${(k / 10).toFixed(1)}`);
+        if (p.state === 'walk' && p.s > 600) { const L = p.leg, f = Math.atan2(L.bx - L.ax, L.by - L.ay), e = Math.abs(((f - p.yaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI); if (e > 0.6) faced = false; }
+        prev[i] = [p.x, p.y, p.z]; });
+      for (let i = 0; i < 8; i++) for (let j = i + 1; j < 8; j++) minGap = Math.min(minGap, Math.hypot(P[i].x - P[j].x, P[i].y - P[j].y)); }
+    ok('people: in 60s every one of the eight walks somewhere (more than 3m each)', dist.every((d) => d > 3000), dist.map((d) => (d / 1000).toFixed(1) + 'm').join(' '));
+    ok('people: sampled every 0.1s for 60s, nobody inside or through a wall, fence, glass, screen or the sauna', inWall.length === 0, inWall.slice(0, 4).join('; '));
+    ok('people: sampled every 0.1s for 60s, nobody in the pool or the water bowl, always on open ground', inPool.length === 0, inPool.slice(0, 4).join('; '));
+    Object.assign(window.__peopleInfo, { minGap: Math.round(minGap), walked: dist.map((d) => Math.round(d)), maxPace: Math.round(maxPace), inWall: inWall.length, inPool: inPool.length }); ok('people: sampled every 0.1s for 60s, no two closer than 0.5m', minGap >= 500, `closest ${Math.round(minGap)}mm`);
+    ok('people: walking pace never above 1.2m/s, and each faces the way it walks', maxPace <= 1201 && faced, `fastest ${(maxPace / 1000).toFixed(2)}m/s`);
+    const r1 = JSON.stringify(run(10)), r2 = JSON.stringify(run(10)); ok('people: the same seed walks the same way twice', r1 === r2);
+    crowd.reset(); crowd.run(12); if (v0) go(v0); else if (m0 !== st.mode) go('overview'); }
   open('stand'); click('lens-13'); ok('lens wide', st.lens === 13 && st.mode === 'walk'); const fw = persp.fov; click('lens-26'); ok('lens normal narrower than wide', st.lens === 26 && persp.fov < fw, `${fw.toFixed(1)} → ${persp.fov.toFixed(1)}`);
   { const f = frameRect(), hf = 2 * Math.atan(Math.tan(persp.fov * Math.PI / 360) * (f.w / stage.clientHeight)) * 180 / Math.PI, vf = 2 * Math.atan(Math.tan(persp.fov * Math.PI / 360) * (f.h / stage.clientHeight)) * 180 / Math.PI; const long = Math.max(hf, vf); ok('26mm lens: long side of frame sees 67.3°', Math.abs(long - 67.3) < 0.3, long.toFixed(2)); }
   if (innerWidth < 900) { open('stand'); go('alfresco'); await wait(60); camera.updateMatrixWorld(); const f = frameRect(), fr = $('#frame').getBoundingClientRect(), rc = canvas.getBoundingClientRect(), fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(persp.quaternion), c = persp.position.clone().addScaledVector(fwd, 5).project(camera), cx = rc.left + (c.x + 1) / 2 * rc.width, cy = rc.top + (1 - c.y) / 2 * rc.height;
@@ -891,14 +1025,66 @@ async function selftest() {
     try { if (keepSeen === null) localStorage.removeItem('cards-seen'); else localStorage.setItem('cards-seen', keepSeen); } catch (e) { /* no storage */ }
     for (const [s, kk] of [[localStorage, 'hs-off'], [localStorage, 'hs-installed'], [sessionStorage, 'hs-closed']]) { try { if (hsKeep[kk] === null || hsKeep[kk] === undefined) s.removeItem(kk); else s.setItem(kk, hsKeep[kk]); } catch (e) { /* no storage */ } } }
   else ok('cards: the cards\' controls are there', false);
+  // the camera button (8 Dec, items 29 + round 3): a round thin glass button above the view words (phone, iPad); on a computer with a mouse a word in the bottom row, left of Menu; one tap = Save this view
+  { const cam = $('#cam'), cb = $('#camBar'), desk = matchMedia('(hover:hover) and (pointer:fine) and (min-width:900px)').matches, settle = () => cam.getAnimations().forEach((a) => a.finish()), gone = () => { settle(); const c = cs(cam); return c.display === 'none' || (c.visibility === 'hidden' && c.pointerEvents === 'none'); }, there = () => { settle(); const c = cs(cam); return c.display !== 'none' && c.visibility === 'visible' && c.pointerEvents !== 'none' && c.opacity === '1'; }, lap = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+    go('overview'); closePanel(); hideCard(); toastOff(); await wait(300);
+    const saves = async (t, label) => { navigator.share = undefined; const n0 = st.saved.length, d0 = delivered; click(t); const said = $('#toast').textContent === 'Saving…' && $('#toast').style.display === 'block'; await wait(300);
+      for (let i = 0; i < 100 && $('#card').hidden; i++) await wait(50); await wait(300);
+      ok(label + ': one tap starts the same save as Save this view: "Saving…", a picture handed over, then the Saved card', said && st.saved.length === n0 + 1 && delivered > d0 && !$('#card').hidden && $('#card').dataset.kind === 'saved', `said ${said}, saved ${st.saved.length - n0}, delivered ${delivered - d0}, card ${$('#card').dataset.kind} ${!$('#card').hidden}`); };
+    if (!cam || !cb) ok('camera button: both forms exist (round and in the bar)', false);
+    else if (desk) {
+      const r = cb.getBoundingClientRect(), m = $('#menu').getBoundingClientRect(), ch = $('#chips').getBoundingClientRect(), c = cs(cb), sv = cb.querySelector('svg').getBoundingClientRect(), dv = cs(cb, '::before');
+      ok('computer: the round camera button is not shown', cs(cam).display === 'none', cs(cam).display);
+      ok('computer: the camera is in the bottom row as an 18px camera and "Save picture" (15px, 500, ink), labelled "Save picture"', c.display === 'flex' && cb.textContent.trim() === 'Save picture' && cb.getAttribute('aria-label') === 'Save picture' && Math.abs(sv.width - 18) < 0.6 && c.fontSize === '15px' && c.fontWeight === '500' && c.color === cs($('#chips [aria-current="true"]')).color, `${c.display} "${cb.textContent.trim()}" ${sv.width} ${c.fontSize} ${c.fontWeight} ${c.color}`);
+      ok('computer: it sits just left of Menu, on the same row, 44 to the thumb, with the same thin rule on its left as Menu', Math.abs(r.right - m.left) < 1 && Math.abs((r.top + r.bottom) / 2 - (m.top + m.bottom) / 2) < 1 && r.height >= 44 && r.width >= 44 && dv.width === '1px' && dv.backgroundColor === cs($('#menu'), '::before').backgroundColor && dv.top === cs($('#menu'), '::before').top, `cam ${Math.round(r.left)}–${Math.round(r.right)}, menu from ${Math.round(m.left)}; ${r.width}×${r.height}; rule ${dv.width} ${dv.backgroundColor}`);
+      ok('computer: it does not overlap the view words; the words fade out before it', ch.right <= r.left + 1 && !lap(r, ch), `words end ${Math.round(ch.right)}, cam from ${Math.round(r.left)}`);
+      const ctr = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); ok('computer: a click on it lands on it', !!ctr && (ctr === cb || cb.contains(ctr)), ctr && ctr.tagName);
+      click('menu'); await wait(300); const inMenu = cs(cb).visibility === 'visible' && cs(cb).display === 'flex'; click('menu'); await wait(100);
+      ok('computer: it stays in the row while the Menu panel is open (like Menu itself)', inMenu, `${inMenu}`);
+      await saves('cam-bar', 'computer: the camera in the bar'); hideCard(); await wait(300); }
+    else {
+      const r = cam.getBoundingClientRect(), b = bar(), ch = $('#chips').getBoundingClientRect(), m = $('#menu').getBoundingClientRect(), h = document.querySelector('header').getBoundingClientRect(), c = cs(cam), bf = c.backdropFilter || c.webkitBackdropFilter || '', bg = (c.backgroundColor.match(/[\d.]+/g) || []).map(Number);
+      ok('camera button: the bar form is not shown on a phone or a tablet', cs(cb).display === 'none', cs(cb).display);
+      ok('camera button: there on the main screen, labelled "Save picture", 56 round, at least 44×44 to the thumb', there() && cam.getAttribute('aria-label') === 'Save picture' && r.width >= 44 && r.height >= 44 && Math.abs(r.width - 56) < 1 && Math.abs(r.height - 56) < 1 && c.borderTopLeftRadius === '50%' && !!cam.querySelector('svg'), `${Math.round(r.width)}×${Math.round(r.height)} ${c.visibility} ${c.opacity}`);
+      const dark = matchMedia('(prefers-color-scheme: dark)').matches;
+      ok('camera button: thin glass, no white rim (see-through, blur 20, one soft shadow, no inset line)', bg.length === 4 && (dark || Math.abs(bg[3] - 0.34) < 0.01) && /blur\(2[08]px\)/.test(bf) && /saturate/.test(bf) && !/inset/.test(c.boxShadow) && /28px/.test(c.boxShadow), `${c.backgroundColor} ${bf} ${c.boxShadow}`);
+      ok('camera button: 16px above the view words, right of where the words fade out, ' + (innerWidth >= 900 ? 36 : 16) + 'px from the right', r.bottom <= b.top + 0.5 && Math.abs(b.top - r.bottom - 16) < 1 && r.left >= ch.right - 36 && Math.abs(innerWidth - r.right - (innerWidth >= 900 ? 36 : 16)) < 1, `cam ${Math.round(r.left)}–${Math.round(r.right)}, bottom ${Math.round(r.bottom)}; bar top ${Math.round(b.top)}; words fade from ${Math.round(ch.right - 36)}`);
+      ok('camera button: covers neither Menu nor the mark', !lap(r, m) && !lap(r, h) && !lap(r, ch), `menu ${Math.round(m.left)},${Math.round(m.top)}; mark ${Math.round(h.right)},${Math.round(h.bottom)}`);
+      const ctr = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); ok('camera button: a tap on it lands on it', !!ctr && (ctr === cam || cam.contains(ctr)), ctr && ctr.tagName);
+      click('menu'); await wait(300); const inMenu = gone(); click('menu'); await wait(300);
+      ok('camera button: hidden while the Menu panel is open, back when it shuts', inMenu && $('#panel').hidden && there(), `${inMenu} ${cs(cam).visibility}`);
+      showCard({ object: root.getObjectByName('deck'), point: V(9000, 16000, 150) }); await wait(300); const inCard = gone(); hideCard(); await wait(300);
+      ok('camera button: hidden while a card is open, back when it shuts', inCard && there(), `${inCard} ${cs(cam).visibility}`);
+      await saves('cam', 'camera button'); ok('camera button: hidden while the Saved card is up', gone(), cs(cam).visibility);
+      hideCard(); await wait(300); ok('camera button: back once the Saved card shuts', there(), cs(cam).visibility); } }
   { const ocs = navigator.canShare; let sheetOpen = false, release = null; navigator.canShare = () => true; navigator.share = () => new Promise((r) => { sheetOpen = true; release = r; }); st.forceShare = true; go('overview'); closePanel(); hideCard();
-    const pr = saveView(); for (let i = 0; i < 200 && !sheetOpen; i++) await wait(50); const t = $('#toast'), r = t.getBoundingClientRect(), txt = t.textContent, on = t.style.display === 'block';
+    const pr = saveView(); for (let i = 0; i < 200 && !sheetOpen; i++) await wait(50); const t = $('#toast'), r = t.getBoundingClientRect(), txt = t.textContent, on = t.style.display === 'block'; await wait(260); $('#cam').getAnimations().forEach((a) => a.finish()); const camOff = cs($('#cam')).visibility === 'hidden';
     await wait(2700); const still = t.style.display === 'block' && t.textContent === PHONE_SAVE; if (release) release(); await pr; await wait(60);
     ok('phone save: while the share sheet is open a line at the top says "Tap Save Image to keep it, or tap ChatGPT to send it straight there", and it stays', sheetOpen && on && txt === 'Tap Save Image to keep it, or tap ChatGPT to send it straight there' && r.top < innerHeight / 3 && r.top > document.querySelector('header').getBoundingClientRect().bottom - 1 && still && parseFloat(cs(t).fontSize) >= 14, `${sheetOpen} ${on} "${txt}" top ${Math.round(r.top)} still ${still}`);
     ok('phone save: the line goes when the share sheet shuts, and the Saved card follows as before', t.style.display === 'none' && !$('#card').hidden && $('#card').dataset.kind === 'saved', `${t.style.display} ${$('#card').dataset.kind}`);
+    ok('phone save: the camera button is hidden while the share-sheet line shows', camOff || cs($('#cam')).display === 'none', `${camOff}`);
     hideCard(); st.forceShare = false; navigator.canShare = ocs; }
+  // part 6d: tap to glide (always on) and the cards stay shut from the home screen
+  { const glideFor = async (ms) => { for (let t = 0; t < ms; t += 50) { await wait(50); walkStep(); } };      // the page's own frames may not run in a hidden test tab, so the walk is stepped by hand
+    go('alfresco'); closePanel(); hideCard(); await wait(300); walkStep(); const p0 = st.pos.slice(), pb = new THREE.Box3().setFromObject(root.getObjectByName('poolWater')), inPool = (p) => p[0] * M >= pb.min.x && p[0] * M <= pb.max.x && -p[1] * M >= pb.min.z && -p[1] * M <= pb.max.z;
+    const scr = (x, y, z) => { persp.updateMatrixWorld(); const v = V(x, y, z).project(persp), r = canvas.getBoundingClientRect(); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height]; };
+    const tx = [p0[0], p0[1] + 2500, (wkGround(p0[0], p0[1] + 2500, p0[2]) || { z: 150 }).z], [sx, sy] = scr(...tx); walkStep(); const took = wkGlideTap(sx, sy); await glideFor(2800);      // part 7a: tx is aimed at the real floor height there, and scr uses the camera as it is, not its last drawn frame
+    ok('glide: tapping the paving ahead glides the camera there at eye height', took && Math.hypot(st.pos[0] - tx[0], st.pos[1] - tx[1]) < 250 && Math.abs(persp.position.y / M - (st.pos[2] + st.eye)) < 40, `took ${took}, now ${st.pos.map(Math.round)}, aim ${tx}`);
+    const [qx, qy] = scr((pb.min.x + pb.max.x) / 2 / M, -(pb.min.z + pb.max.z) / 2 / M, 0); ok('glide: a tap on the pool water is not a glide', !wkGlideTap(qx, qy) || !wk.glide, 'water tap took');
+    wk.glide = null; go('alfresco'); await wait(200); walkStep(); wk.glide = { x: (pb.min.x + pb.max.x) / 2 / M, y: -(pb.min.z + pb.max.z) / 2 / M }; await glideFor(6000);
+    ok('glide: aimed straight at the pool, the camera never ends up in it and has not walked through a wall', !inPool(st.pos) && Math.hypot(st.pos[0] - p0[0], st.pos[1] - p0[1]) < 40000, `now ${st.pos.map(Math.round)}`);
+    wk.glide = null; go('alfresco'); closePanel(); hideCard(); await wait(200); walkStep(); { const [cx, cy] = scr(p0[0], p0[1] + 2500, 150), pe = (type, dx, b) => canvas.dispatchEvent(new PointerEvent(type, { pointerId: 7, clientX: cx + dx, clientY: cy, buttons: b, bubbles: true }));
+      pe('pointerdown', 0, 1); pe('pointermove', 30, 1); pe('pointerup', 30, 0); const afterDrag = wk.glide; await wait(60); pe('pointerdown', 0, 1); pe('pointerup', 0, 0); await wait(60);
+      ok('glide: a drag (30px) never counts as a tap; a clean tap on the floor does; no thumb pad', !afterDrag && !!wk.glide && !$('#pad'), `drag ${JSON.stringify(afterDrag)}, tap ${JSON.stringify(wk.glide)}, mode ${st.mode}, panel ${!$('#panel').hidden}, at ${cx|0},${cy|0}, hit ${!!wkFloorHit(cx, cy)}`); wk.glide = null; }
+    go('overview'); await wait(100);
+    let nav = Object.getOwnPropertyDescriptor(navigator, 'standalone'), seen0 = null; try { seen0 = localStorage.getItem('cards-seen'); localStorage.removeItem('cards-seen'); } catch (e) { /* no storage */ }
+    const wasForced = qs.get('cards') === '1'; Object.defineProperty(navigator, 'standalone', { value: true, configurable: true });
+    ok('cards: from the home screen (standalone) they are not wanted on a first visit, and TOUR.land opens nothing', (wasForced || TOUR.want() === false) && (TOUR.shut(), TOUR.land(0), await wait(200), !TOUR.on()), `want ${TOUR.want()}, on ${TOUR.on()}`);
+    TOUR.open(0, true); await wait(100); ok('cards: still open from Menu while standalone', TOUR.on(), `${TOUR.on()}`); TOUR.shut(); await wait(320);
+    if (nav) Object.defineProperty(navigator, 'standalone', nav); else delete navigator.standalone;
+    try { if (seen0 === null) localStorage.removeItem('cards-seen'); else localStorage.setItem('cards-seen', seen0); } catch (e) { /* no storage */ } }
   navigator.share = origShare; URL.createObjectURL = origCreate; HTMLAnchorElement.prototype.click = origA;
-  return { pass: R.every((r) => r.pass), total: R.length, failed: R.filter((r) => !r.pass), all: R.map((r) => r.name), width: innerWidth, height: innerHeight };
+  return { pass: R.every((r) => r.pass), total: R.length, failed: R.filter((r) => !r.pass), all: R.map((r) => r.name), width: innerWidth, height: innerHeight, people: window.__peopleInfo };
 }
 let HS = null;      // the save-it sheet's controls, for the self-test
 let TOUR = null;    // the how-it-works cards' controls, for the Menu row and the self-test
@@ -930,7 +1116,7 @@ if (qs.get('check') || qs.get('shot')) checks().catch((e) => { $('#check-out').t
   const tour = $('#tour'), tN = $('#tour-n'), tH = $('#tour-h'), tB = $('#tour-b'), tX = tour.querySelector('.tx'), tD = $('#tour-dots'), tBack = tour.querySelector('.back'), tNext = tour.querySelector('.next'), tSkip = tour.querySelector('.skip');
   let ti = 0;
   const tourOn = () => tour.classList.contains('on');
-  const tourWant = () => qs.get('cards') === '1' || (!qs.get('at') && !qs.get('cam') && !LS(localStorage, 'cards-seen'));
+  const tourWant = () => qs.get('cards') === '1' || (!standalone() && !qs.get('at') && !qs.get('cam') && !LS(localStorage, 'cards-seen'));      // never by themselves from the iPhone home screen (standalone); Menu still opens them
   function tourDraw() { const last = ti === CARDS.length - 1; tN.textContent = `${ti + 1} of ${CARDS.length}`; tH.textContent = CARDS[ti][0]; tB.textContent = CARDS[ti][1];
     tD.innerHTML = CARDS.map((_, k) => `<i class="${k === ti ? 'on' : ''}"></i>`).join(''); tNext.textContent = last ? 'Let\'s go' : 'Next'; tBack.hidden = !ti; tSkip.style.visibility = last ? 'hidden' : 'visible'; }
   function tourFit() {             // the title and text block takes the height of the tallest card at this width, so Back, Next and Skip stay put
@@ -972,7 +1158,7 @@ if (qs.get('check') || qs.get('shot')) checks().catch((e) => { $('#check-out').t
     const ease = (t) => t * t;      // creeps out, then speeds up to the edges: no slow tail on the last cells (his note, 6 Dec)
     b.onclick = () => { if (sp.dataset.go) return; if (!sp.classList.contains('ready')) { sp.dataset.want = '1'; return; } sp.dataset.go = '1'; removeEventListener('resize', regrab); sp.classList.add('go'); b.blur();
       if (matchMedia('(prefers-reduced-motion: reduce)').matches || st.mode !== 'orbit' || qs.get('at') || qs.get('cam')) { ov.style.transition = 'opacity .4s ease'; ov.style.opacity = '0'; setTimeout(landed, 420); return; }      // reduced motion, a shared link, or a standing or plan view: a plain 0.4s fade from grey to colour
-      const r = b.getBoundingClientRect(), cols = Math.max(2, Math.round(innerWidth / 7)), rows = Math.max(2, Math.round(cols * innerHeight / innerWidth)), cx = (r.left + r.width / 2) / innerWidth * cols, cy = (r.top + r.height / 2) / innerHeight * rows, sc = 6 / cols, vals = new Float32Array(cols * rows); let lo = 1e9, hi = -1e9;
+      const r = b.getBoundingClientRect(), cols = Math.max(2, Math.round(innerWidth / 7)), rows = Math.max(2, Math.round(cols * innerHeight / innerWidth)), cx = (r.left + r.width / 2) / innerWidth * cols, cy = (r.top + r.height / 2) / innerHeight * rows, sc = 6 / cols, vals = new Float32Array(cols * rows); let lo = 1e9, hi = -1e9; sp.dataset.from = Math.round(r.left + r.width / 2) + ',' + Math.round(r.top + r.height / 2);      // where the colour starts, for the self-test
       for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) { const v = Math.hypot(x - cx, y - cy) / cols + (F(x * sc * 1.5, y * sc * 1.5) - 0.5) * 0.5 + (R(x, y) - 0.5) * 0.35; vals[y * cols + x] = v; if (v < lo) lo = v; if (v > hi) hi = v; }
       for (let i = 0; i < vals.length; i++) vals[i] = (vals[i] - lo) / (hi - lo);
       // each cell's reveal order is worked out once; each frame clears only the cells newly due, on whole device pixels (no seams), and the 3D render waits (the camera is still)
