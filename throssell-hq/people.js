@@ -6,7 +6,7 @@
 // Facing +z, a figure's own LEFT is +x and its RIGHT is -x.
 import * as THREE from 'three';
 
-const HAIR = { dark: '#231C18', darkBrown: '#2E231C', lightBrown: '#8E6E4C', blond: '#E3C987', black: '#0F0E0E' };
+const HAIR = { nearBlack: '#261B14', dark: '#231C18', darkBrown: '#2E231C', lightBrown: '#8E6E4C', blond: '#E3C987', black: '#0F0E0E' };
 
 export const FAMILY = [
   { id: 'p1', ft: "6'2", h: 1.880, build: 'skinny', skin: '#E8C3A4', hair: 'sidePart', hairCol: HAIR.lightBrown,
@@ -14,10 +14,10 @@ export const FAMILY = [
   { id: 'p2', ft: "5'2", h: 1.575, build: 'stocky', skin: '#A47148', hair: 'long', hairCol: HAIR.dark,
     top: '#B5533C', dress: true, shorts: '#2E2E2E', feet: 'sandals', shoeCol: '#3A2A20', jaw: 0.98, fw: 1.05, woman: true, stride: 0.33, headTurn: 0.5 },
   { id: 'p3', ft: "6'1", h: 1.855, build: 'normal', skin: '#C4946C', hair: 'bigCurls', hairCol: HAIR.dark,
-    top: '#17171A', collar: 'crew', sleeve: 'long', shorts: '#5E82AB', hem: 0.72, feet: 'thongs', shoeCol: '#1C1C1C', jaw: 1.0 },
+    top: '#17171A', collar: 'crew', sleeve: 'long', shorts: '#5E82AB', hem: 0.72, feet: 'shoes', shoeCol: '#141416', jaw: 1.0 },      // no-show socks: bare ankle into the shoe
   { id: 'p4', ft: "5'8", h: 1.727, build: 'athletic', skin: '#C99C74', hair: 'buzz', hairCol: HAIR.dark, cap: '#27365C',
-    top: null, shorts: '#141414', hem: 1.07, wide: true, roundSh: true, feet: 'bare', tattoos: true, ratTail: true, beard: 'full', chain: true, earring: true, jaw: 1.02 },
-  { id: 'p5', ft: "6'", h: 1.829, build: 'veryMuscular', skin: '#CFA27C', skinGuess: true, hair: 'mullet', hairCol: HAIR.dark,
+    top: null, shorts: '#141414', hem: 1.07, wide: true, roundSh: true, feet: 'bare', tattoos: true, mullet: true, beard: 'full', chain: true, earring: true, jaw: 1.02 },
+  { id: 'p5', ft: "6'", h: 1.829, build: 'veryMuscular', skin: '#CFA27C', skinGuess: true, hair: 'sweptBack', hairCol: HAIR.nearBlack, beard: 'stubble',
     top: null, shorts: '#3F5A7A', hem: 0.55, feet: 'bare', jaw: 1.1 },
   { id: 'p6', ft: "5'7", h: 1.702, build: 'muscular', skin: '#BE8F68', skinGuess: true, hair: 'buzz', hairCol: HAIR.black,
     top: '#F1F0EC', collar: 'crew', shorts: '#5C5C5C', hem: 0.6, feet: 'bare', beard: 'short', jaw: 1.04,
@@ -49,6 +49,10 @@ function rng(seed) { let s = seed; return () => (s = (s * 16807) % 2147483647) /
 // One material for every flat-coloured part (colour is stored on the corners). Tattooed skin gets its own.
 const VC = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true });
 const WHITE = new THREE.Color('#ffffff');
+// The White look (10 Dec 2026, part 8a): people go grey like the rest of the model. Each colour keeps only its lightness, squeezed into the
+// model's own range of light greys (#99 to #f7, as its roofs, frames and walls are), so dark hair still reads darker than skin, with no colour at all.
+export const GREY = [0.60, 0.97];
+export function greyOf(r, g, b) { return GREY[0] + (GREY[1] - GREY[0]) * (0.299 * r + 0.587 * g + 0.114 * b); }      // sRGB 0-1 in, sRGB 0-1 out
 
 // ---------- geometry helpers ----------
 // A tube built from rings. ring = { y, rx, rz, x, z, ty (tilt: front lower/higher), f(a) (extra front bulge) }.
@@ -93,6 +97,7 @@ const segMatrix = (a, b) => new THREE.Matrix4().compose(a.clone().add(b).multipl
 function batcher(parent) {
   const lists = new Map();
   const api = {
+    geos() { return [...lists.values()].flat().map((e) => e.g); },      // what has been added so far (used to lay a necklace on the skin)
     addM(geo, paint, m) {
       const g = geo.index ? geo.toNonIndexed() : geo.clone(); if (m) g.applyMatrix4(m);
       const key = typeof paint === 'string' ? VC : paint; if (!lists.has(key)) lists.set(key, []);
@@ -216,7 +221,12 @@ function tattooMaterial(skin) {
   line([[X + 96, 384 + 92], [X + 104, 384 + 100]], 1.6); line([[X + 104, 384 + 92], [X + 96, 384 + 100]], 1.6);
 
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
-  return new THREE.MeshStandardMaterial({ map: t, roughness: 1, flatShading: true });
+  const m = new THREE.MeshStandardMaterial({ map: t, roughness: 1, flatShading: true });
+  const w = document.createElement('canvas'); w.width = w.height = c.width; const wg = w.getContext('2d'); wg.drawImage(c, 0, 0);       // the same picture in greys, for the White look
+  const im = wg.getImageData(0, 0, w.width, w.height), px = im.data; for (let i = 0; i < px.length; i += 4) { const v = Math.round(255 * greyOf(px[i] / 255, px[i + 1] / 255, px[i + 2] / 255)); px[i] = px[i + 1] = px[i + 2] = v; } wg.putImageData(im, 0, 0);
+  const wt = new THREE.CanvasTexture(w); wt.colorSpace = THREE.SRGBColorSpace; wt.anisotropy = 4;
+  m.userData.white = new THREE.MeshStandardMaterial({ map: wt, roughness: 1, flatShading: true }); m.userData.white.userData.grey = true;
+  return m;
 }
 
 // ---------- head ----------
@@ -245,7 +255,7 @@ function makeHead(spec, U, bt) {
   A(poly([[0, 0.30, 0.95], [-0.17, -0.30, 0.90], [0.17, -0.30, 0.90], [0, -0.22, 1.22]], [[0, 1, 3], [0, 3, 2], [1, 2, 3]]), shade(skin, 0.97));
   if (!spec.beard) A(box(spec.woman ? 0.36 : 0.40, spec.woman ? 0.075 : 0.05, 0.06), lip, [0, -0.60, 0.865]);
   if (spec.lined) for (const sx of [-1, 1]) A(box(0.04, 0.3, 0.05), shade(skin, 0.86), [sx * 0.3, -0.45, 0.87], [0, sx * 0.3, sx * 0.3]);   // cheek lines
-  if (spec.earring) for (const sx of [-1, 1]) A(new THREE.TorusGeometry(0.1, 0.03, 4, 8), sx > 0 ? '#E6E8EA' : '#2A2B2F', [sx * 0.9 * fw, -0.24, -0.04], [0, Math.PI / 2, 0]);   // a small hoop in each ear (silver on his left, dark on his right)
+  if (spec.earring) for (const sx of [-1, 1]) A(new THREE.TorusGeometry(0.1, 0.03, 4, 8), sx > 0 ? '#E6E8EA' : '#2A2B2F', [sx * (0.83 * fw + 0.1), -0.10, -0.05], [0, Math.PI / 2, 0]);   // a small hoop in each ear lobe (silver on his left, dark on his right)
 
   // hair: a thin shell that follows the skull. hl = the hairline height by direction, th = thickness.
   // Unless o.plain is set the hair starts paper thin at the hairline and thickens upward (no rim), and o.fade colours the lowest band lighter.
@@ -277,9 +287,56 @@ function makeHead(spec, U, bt) {
     shell({ fade: mix(hc, skin, 0.38), hl: HLN(0.78, 0.36, -0.44), th: (s, c, y, i) => (y > 0.6 ? 0.10 + (i % 4 < 2 ? 0.05 : 0) : 0.05) + (s > 0.5 && y > 0.75 ? 0.10 : 0) });
     for (const x of [-0.3, 0, 0.3]) A(ico(1, 0), hc, [x, 1.16, 0.62], [x, 0.4, 0.3], [U * 0.26, U * 0.2, U * 0.24]);
   }
-  if (spec.hair === 'mullet') {         // short on top and at the sides, a little longer at the nape, stopping at the base of the neck
-    shell({ fade: mix(hc, skin, 0.38), hl: HLN(0.80, 0.37, -0.5), th: (s, c, y) => (y > 0.75 ? 0.12 + (s > 0.4 ? 0.07 : 0) : 0.05) });
-    A(loft([{ y: 0.12, rx: 0.6, rz: 0.12, z: -0.84 }, { y: -0.4, rx: 0.62, rz: 0.22, z: -0.68 }, { y: -0.78, rx: 0.72, rz: 0.24, z: -0.68 }, { y: -1.1, rx: 0.85, rz: 0.2, z: -0.72 }, { y: -1.3, rx: 0.72, rz: 0.14, z: -0.79 }, { y: -1.43, rx: 0.42, rz: 0.06, z: -0.84 }], 10, { e: 0.8 }), hc);   // the longer back: wider than the neck, so it shows either side of it from the front; ends at the base of the neck
+  if (spec.hair === 'sweptBack') {      // swept back off the forehead, fuller on top, tidy at the sides with the ears clear, loose waves at the back ending just past the nape (his reference photo, 10 Dec 2026)
+    // hairline by angle from the front (degrees): forehead, temple corner, then straight down in front of the ear into a full sideburn that meets the beard, up over the ear, then down behind the ear to the jaw and round to the nape. No lighter fade band: all one near-black.
+    const HLS = (sv) => { const ph = Math.acos(clamp(sv, -1, 1)) * 180 / Math.PI, T = [[0, 0.86], [40, 0.94], [58, 0.74], [66, 0.12], [70, -0.18], [81, -0.18], [86, 0.3], [100, 0.3], [108, -0.28], [128, -0.4], [180, -0.42]];
+      let i = 0; while (i < T.length - 2 && ph > T[i + 1][0]) i++; return lerp(T[i][1], T[i + 1][1], clamp((ph - T[i][0]) / (T[i + 1][0] - T[i][0]), 0, 1)); };
+    shell({ hl: HLS, taper: 0.12, th: (s, c, y) => (y > 0.55 ? 0.05 + 0.05 * clamp(s + 0.3, 0, 1) : 0.04) });
+    const HC = new V3(0, 0.15, -0.03);
+    const inSkull = (q) => { if (q.y >= 1.27 || q.y <= -1.05) return false; const p = P(q.y); return Math.abs(q.x / p.rx) ** (2 / HE) + Math.abs((q.z - p.z) / p.rz) ** (2 / HE) <= 1; };
+    const skullR = (d) => { let lo = 0, hi = 2; for (let k = 0; k < 22; k++) { const m = (lo + hi) / 2; if (inSkull(HC.clone().addScaledVector(d, m))) lo = m; else hi = m; } return lo; };
+    const ringR = (y, ph) => { const p = P(y), sx = Math.abs(Math.sin(ph)), cz = Math.abs(Math.cos(ph)); return { r: 1 / (Math.pow(sx / p.rx, 2 / HE) + Math.pow(cz / p.rz, 2 / HE)) ** (HE / 2), z: p.z }; };
+    // a lock of hair: a flat ribbon along points q (its underside), each { p, o (outward), w (half width), t (half thickness) }; five sides, both ends closed
+    const lock = (q, col) => { const n = 5, pos = [], idx = [], N = q.length;
+      for (let i = 0; i < N; i++) { const T = q[Math.min(N - 1, i + 1)].p.clone().sub(q[Math.max(0, i - 1)].p).normalize(), O = q[i].o.clone(); O.addScaledVector(T, -O.dot(T)).normalize(); const Bn = new V3().crossVectors(T, O).normalize(), c = q[i].p.clone().addScaledVector(O, q[i].t);
+        for (let k = 0; k < n; k++) { const an = k / n * TAU; pos.push(c.clone().addScaledVector(Bn, Math.cos(an) * q[i].w).addScaledVector(O, Math.sin(an) * q[i].t).toArray()); } }
+      for (let i = 0; i < N - 1; i++) for (let k = 0; k < n; k++) { const a = i * n + k, b = i * n + (k + 1) % n; idx.push([a, a + n, b], [b, a + n, b + n]); }
+      const s0 = pos.length; pos.push(q[0].p.clone().addScaledVector(q[0].o, q[0].t).toArray()); pos.push(q[N - 1].p.clone().addScaledVector(q[N - 1].o, q[N - 1].t).toArray());
+      for (let k = 0; k < n; k++) { idx.push([s0, k, (k + 1) % n]); idx.push([s0 + 1, (N - 1) * n + (k + 1) % n, (N - 1) * n + k]); }
+      A(poly(pos, idx), col); };
+    const sm = (x) => x * x * (3 - 2 * x), greyF = mix(hc, '#9a958f', 0.38);
+    // over the top: locks rise from the hairline in a curve, highest just above the front (about 4-5cm), then fall back over the crown.
+    // Each lock is thick at the front (it fills down to the scalp, so the lift has body); the outer ones dip in two or three waves.
+    const top = (u, w0, col, lift = 1) => { const g0 = 52 + 40 * u * u, g1 = 170, M = 12, q = [], wave = Math.abs(u) > 0.3;
+      for (let i = 0; i < M; i++) { const s = i / (M - 1), gm = (g0 + (g1 - g0) * s) * Math.PI / 180, uu = u * (1 + 0.07 * s) + 0.03 * Math.sin(s * 6 + u * 9), w = Math.sqrt(Math.max(0, 1 - uu * uu)), d = new V3(uu, Math.sin(gm) * w, Math.cos(gm) * w).normalize();
+        let L = s < 0.12 ? 0.02 + 0.30 * sm(s / 0.12) : 0.06 + 0.26 * Math.exp(-(((s - 0.12) / 0.3) ** 2));
+        L *= lift * (1 - 0.45 * u * u) * (wave ? 1 - 0.32 * Math.max(0, Math.sin(s * Math.PI * 5 + u * 4)) : 1);
+        q.push({ p: HC.clone().addScaledVector(d, skullR(d) + 0.02 + L * 0.45), o: d, w: w0 * (0.55 + 0.45 * sm(Math.min(1, s / 0.12))) * (s > 0.85 ? 1 - (s - 0.85) * 2.5 : 1), t: 0.03 + L * 0.25 }); }
+      lock(q, col); };
+    { const q = []; for (let i = 0; i < 9; i++) { const u = -0.8 + 1.6 * i / 8, gm = (66 + 30 * u * u) * Math.PI / 180, w = Math.sqrt(1 - u * u), d = new V3(u, Math.sin(gm) * w, Math.cos(gm) * w).normalize();      // the body of the lift under the front locks, so they read as one swept mass
+      q.push({ p: HC.clone().addScaledVector(d, skullR(d) + 0.02), o: d, w: 0.17 * (1 - 0.3 * u * u), t: 0.15 * (1 - 0.45 * u * u) }); } lock(q, hc); }
+    for (const u of [-0.74, -0.46, -0.16, 0.12, 0.41, 0.71]) top(u, 0.25, Math.abs(u) < 0.2 ? shade(hc, 1.2) : hc);
+    for (const u of [-0.6, -0.02, 0.56]) top(u, 0.05, mix(hc, '#B9B4AE', 0.5), 1.12);      // two or three grey strands lying over the top, in the gaps between the locks
+    // the sides: short and tidy, swept back from behind the temple corner; the lower lock passes over the top third of the ear and runs into the back clumps
+    for (const sx of [-1, 1]) { let upper = null;
+      { const M = 9, q = []; for (let i = 0; i < M; i++) { const s = i / (M - 1), th = 1.0 + 1.35 * s, y = 0.95 - 0.29 * sm(Math.max(0, (s - 0.35) / 0.65)) + 0.03 * Math.sin(s * Math.PI * 5), R = ringR(y, th), d0 = new V3(sx * Math.sin(th), 0, Math.cos(th)), off = 0.035 + 0.025 * s - 0.025 * Math.max(0, Math.sin(s * Math.PI * 5 + 1));
+        q.push({ p: new V3(0, y, R.z).addScaledVector(d0, R.r + off), o: d0.clone().add(new V3(0, 0.35, 0)).normalize(), w: 0.12 * (0.5 + 0.5 * sm(Math.min(1, s / 0.25))), t: 0.035 }); } lock(q, hc); upper = q; }
+      { const M = 10, q = []; for (let i = 0; i < M; i++) { const s = i / (M - 1), th = 1.15 + 1.35 * s, y = 0.6 - 0.4 * sm(Math.min(1, s / 0.45)) - 0.12 * sm(Math.max(0, (s - 0.6) / 0.4)), R = ringR(y, th), d0 = new V3(sx * Math.sin(th), 0, Math.cos(th));
+        const ear = sm(clamp((th - 1.3) / 0.2, 0, 1)) * sm(clamp((2.05 - th) / 0.25, 0, 1)), off = 0.03 + 0.15 * ear + 0.03 * s;
+        q.push({ p: new V3(0, y, R.z).addScaledVector(d0, R.r + off), o: d0.clone().add(new V3(0, 0.25, 0)).normalize(), w: 0.14 * (0.5 + 0.5 * sm(Math.min(1, s / 0.25))) * (s > 0.85 ? 1 - (s - 0.85) * 2.5 : 1), t: 0.04 }); } lock(q, hc); }
+      for (const k of [1, 2, 4]) { const e = upper[k], n = e.o, pt = e.p.clone().addScaledVector(n, 2 * e.t + 0.004);      // a few grey hairs: small mid-grey faces on the side lock at the temple, and one at each sideburn, low contrast
+        A(box(0.07, 0.045, 0.012), greyF, pt.toArray(), [0, Math.atan2(n.x, n.z), 0]); }
+    }
+    // the back: six separate tapered clumps, full at the back of the head, in close at the nape, then flipped out and up past the collar at staggered lengths;
+    // a short inner row under them fills the back of the head, so only the ends stand apart
+    const clump = (ph, yb, inner) => { const a = Math.min(1, Math.abs(ph) / 1.2), ys = 0.62 - 0.3 * a * a, M = inner ? 7 : 8, q = [], ye = inner ? -0.45 : yb;
+      for (let i = 0; i < M; i++) { const s = i / (M - 1), y = ys + (ye - ys) * s, d0 = new V3(Math.sin(ph + 0.05 * Math.sin(s * 4 + ph * 3)), 0, -Math.cos(ph + 0.05 * Math.sin(s * 4 + ph * 3))), R = ringR(Math.max(y, -0.2), ph), tin = clamp((-0.2 - y) / 0.6, 0, 1);
+        const off = 0.04 + 0.11 * Math.exp(-(((y - 0.05) / 0.45) ** 2)) - (inner ? 0.025 : 0);
+        q.push({ p: new V3(0, y, R.z).addScaledVector(d0, R.r * (1 - 0.06 * tin) + off), o: d0, w: (inner ? 0.2 : 0.38) * (i === 0 ? 0.75 : 1) * (y < -0.3 ? Math.max(inner ? 0.62 : 0.85, 1 - (-0.3 - y) * 0.5) : 1) * (inner && i === M - 1 ? 0.4 : 1), t: 0.045 }); }
+      if (!inner) { const B = q[M - 1]; q.push({ p: B.p.clone().addScaledVector(B.o, 0.035).add(new V3(0, -0.09, 0)), o: B.o, w: B.w * 0.8, t: 0.03 }); }      // a soft rounded tip, out a little and down (no hook)
+      lock(q, !inner && Math.abs(ph) < 0.5 ? shade(hc, 1.15) : hc); };
+    [[-0.95, -0.72], [-0.32, -1.02], [0.32, -0.94], [0.95, -0.78]].forEach(([ph, yb]) => clump(ph, yb, false));      // four broad wave tips falling past the collar
+    for (const ph of [-0.96, -0.48, 0, 0.48, 0.96]) clump(ph, 0, true);
   }
   if (spec.hair === 'long') {           // centre parting, hair down her back past the shoulders
     shell({ plain: true, hl: HL(0.74, -0.10, -0.6), th: (s, c, y, i, j) => 0.11 - (y > 0.6 && Math.abs(c) < 0.2 ? 0.07 : 0) - (i < 0 ? 0.07 : 0) });
@@ -303,25 +360,42 @@ function makeHead(spec, U, bt) {
     A(loft([cr(0.44, 0.07, 0.17), cr(0.70, 0.10, 0.10), cr(1.0, 0.13, 0.04), { y: 1.30, rx: 0.52, rz: 0.62, z: -0.06 }, { y: 1.40, rx: 0.16, rz: 0.2, z: -0.06 }], 12, { e: HE }), cc);
     A(loft([cr(0.44, 0.085, 0.17), cr(0.50, 0.085, 0.17)], 12, { e: HE }), shade(cc, 0.8));                                                // the band at the bottom edge
     A(ico(0.07, 0), shade(cc, 0.8), [0, 1.42, -0.06]);
-    A(ico(1, 1), mix(hc, skin, 0.1), [0, 0.52, -1.03], null, [U * 0.3, U * 0.2, U * 0.06]); A(box(0.66, 0.085, 0.05), shade(cc, 0.62), [0, 0.37, -1.07]); A(box(0.09, 0.11, 0.06), '#15161A', [0.14, 0.37, -1.08]);   // the opening at the back, and the adjuster strap
+    A(ico(1, 1), shade(cc, 0.7), [0, 0.52, -1.03], null, [U * 0.3, U * 0.2, U * 0.06]); A(box(0.66, 0.085, 0.05), shade(cc, 0.62), [0, 0.37, -1.07]); A(box(0.09, 0.11, 0.06), '#15161A', [0.14, 0.37, -1.08]);   // the opening at the back, and the adjuster strap
     const cols = 6, pv = [], pf = [];                                                                                                         // the peak: three rows of points, curved down at the sides
     for (let i = 0; i <= cols; i++) { const u = i / cols * 2 - 1, x0 = u * 0.72, z0 = 1.0 * Math.sqrt(Math.max(0, 1 - (x0 / 0.9) * (x0 / 0.9))), y0 = 0.46 + 0.17 * (z0 / 1.04), len = 0.9 * (1 - 0.5 * u * u);
       for (let j = 0; j < 3; j++) { const v = j / 2; pv.push([x0 * (1 - 0.14 * v * v), y0 - 0.07 * v - 0.10 * u * u * v, z0 - 0.04 + v * len]); } }
     for (let i = 0; i < cols; i++) for (let j = 0; j < 2; j++) { const a = i * 3 + j, b = a + 3; pf.push([a, a + 1, b], [b, a + 1, b + 1], [a, b, a + 1], [b, b + 1, a + 1]); }
     A(poly(pv, pf), shade(cc, 0.92));
   }
-  if (spec.beard === 'full') {          // dense and rounded, about 5cm below the chin; thick moustache; the lips show between the two
-    const bc = shade(hc, 0.8), lipC = mix(skin, '#A4564C', 0.55);
-    A(loft([{ y: -0.2, ty: -0.52, rx: 0.86 * jaw, rz: 0.60, z: 0.36 }, { y: -0.74, ty: -0.12, rx: 0.82 * jaw, rz: 0.63, z: 0.40 }, { y: -1.08, rx: 0.68, rz: 0.55, z: 0.45 }, { y: -1.32, rx: 0.5, rz: 0.40, z: 0.47 }, { y: -1.44, rx: 0.26, rz: 0.2, z: 0.47 }], 12, { e: 0.86 }), bc);
+  if (spec.beard === 'full') {          // dense and rounded, about 5cm below the chin; thick moustache hiding the top lip; only the lower lip shows
+    const bc = shade(HAIR.nearBlack, 0.85), lipC = mix(skin, '#A4564C', 0.55);
+    for (const sx of [-1, 1]) { A(loft([{ y: 0.5, rx: 0.05, rz: 0.13, x: sx * 0.84, z: 0.30 }, { y: 0.15, rx: 0.06, rz: 0.15, x: sx * 0.875, z: 0.27 }, { y: -0.15, rx: 0.07, rz: 0.2, x: sx * 0.88, z: 0.3 }, { y: -0.35, rx: 0.07, rz: 0.24, x: sx * 0.85, z: 0.34 }], 6), bc);   // sideburn: from under the cap, in front of the ear, straight into the beard
+      A(loft([{ y: 0.52, rx: 0.06, rz: 0.4, x: sx * 0.80, z: -0.42 }, { y: 0.3, rx: 0.07, rz: 0.36, x: sx * 0.84, z: -0.46 }, { y: 0.05, rx: 0.07, rz: 0.3, x: sx * 0.8, z: -0.56 }], 6), bc);   // short hair showing under the cap above and behind the ear
+      A(loft([{ y: 0.56, rx: 0.06, rz: 0.36, x: sx * 0.80, z: -0.05 }, { y: 0.36, rx: 0.07, rz: 0.4, x: sx * 0.85, z: -0.08 }], 6), bc); }   // and over the top of the ear, so cap, side hair, sideburn and beard all join
+    A(loft([{ y: -0.05, ty: -0.62, rx: 0.86 * jaw, rz: 0.60, z: 0.36 }, { y: -0.74, ty: -0.12, rx: 0.84 * jaw, rz: 0.64, z: 0.40 }, { y: -1.08, rx: 0.68, rz: 0.55, z: 0.45 }, { y: -1.32, rx: 0.5, rz: 0.40, z: 0.47 }, { y: -1.44, rx: 0.26, rz: 0.2, z: 0.47 }], 12, { e: 0.86 }), bc);
     A(box(0.44, 0.09, 0.08), skin, [0, -0.535, 0.875]);                                                                                     // skin of the upper lip edge
     A(box(0.40, 0.13, 0.10), lipC, [0, -0.625, 0.885]); A(box(0.34, 0.028, 0.11), shade(skin, 0.42), [0, -0.615, 0.886]);                   // lips, and the line between them
-    A(box(0.62, 0.13, 0.15), bc, [0, -0.44, 0.955]); for (const sx of [-1, 1]) A(box(0.13, 0.30, 0.13), bc, [sx * 0.345, -0.56, 0.93], [0, sx * 0.35, sx * 0.3]);   // moustache, turning down at the corners
+    A(loft([{ y: -0.36, rx: 0.40, rz: 0.52, z: 0.46 }, { y: -0.50, rx: 0.50, rz: 0.56, z: 0.44 }, { y: -0.625, rx: 0.56, rz: 0.52, z: 0.45 }], 12, { e: HE }), bc);   // moustache: one rounded band over the top lip (none of it shows), its corners running into the beard
   }
   if (spec.beard === 'short') {         // a short dark beard, a few millimetres thick, covering the jaw, chin and upper lip
     const bc = mix(hc, skin, 0.1), e = 0.04;
     A(loft([{ y: -1.065, rx: 0.34 * jaw + e, rz: 0.20, z: 0.50 + 0.10 + e }, { y: -0.86, rx: 0.60 * jaw + e, rz: 0.40, z: 0.32 + 0.12 + e }, { y: -0.55, rx: 0.74 * jaw + e, rz: 0.60, z: 0.14 + 0.14 + e }, { y: -0.30, ty: -0.22, rx: 0.79 * jaw + e, rz: 0.66, z: 0.10 + 0.14 + e }], 12, { e: HE }), bc);
     A(box(0.54, 0.12, 0.08), bc, [0, -0.45, 0.9]); for (const sx of [-1, 1]) A(box(0.1, 0.2, 0.08), bc, [sx * 0.29, -0.55, 0.895], [0, sx * 0.3, sx * 0.25]);
     A(box(0.36, 0.085, 0.06), mix(skin, '#8E4B40', 0.35), [0, -0.60, 0.93]); A(box(0.3, 0.024, 0.065), shade(skin, 0.5), [0, -0.59, 0.931]);
+  }
+  if (spec.beard === 'stubble') {       // short stubble (reference photo, 10 Dec 2026): near-black, about 85% hair colour on the jaw and chin and 75% on the cheeks; the cheek line runs diagonally from the
+    // bottom of the sideburn down to just above the mouth corner, so the cheeks above it stay skin; a thin moustache joins it at the mouth corners, lips left showing
+    const jawC = mix(hc, skin, 0.15), cheekC = mix(hc, skin, 0.25), br = (y, rx, rz, z, e, ty) => ({ y, ty, rx: rx + e, rz, z: z + e });
+    A(loft([br(-1.065, 0.34 * jaw, 0.20, 0.60, 0.011), br(-0.86, 0.60 * jaw, 0.54, 0.30, 0.011), br(-0.70, 0.70 * jaw, 0.66, 0.20, 0.009)], 12, { e: HE }), jawC);
+    A(loft([br(-0.70, 0.70 * jaw, 0.66, 0.20, 0.009), br(0.185, 0.84, 0.77, 0.11, 0.008, -0.73)], 12, { e: HE }), cheekC);
+    for (const sx of [-1, 1]) [[72, 0.075], [58, 0.035], [45, 0.085], [33, 0.03]].forEach(([deg, up]) => { const a = deg * Math.PI / 180, yl = 0.185 - 0.73 * Math.cos(a), r = 0.035;      // the top edge breaks into steps up the cheek
+      A(box(0.15, 0.09 + up, 0.02), cheekC, [sx * (0.83 + r) * Math.sin(a), yl + (up - 0.03) / 2, 0.12 + (0.76 + r) * Math.cos(a)], [0, sx * a, 0]); });
+    A(box(0.44, 0.09, 0.04), cheekC, [0, -0.505, 0.895]); for (const sx of [-1, 1]) A(box(0.07, 0.17, 0.04), cheekC, [sx * 0.25, -0.575, 0.875], [0, sx * 0.35, sx * 0.2]);
+    A(box(0.36, 0.085, 0.06), mix(skin, '#8E4B40', 0.35), [0, -0.60, 0.93]); A(box(0.3, 0.024, 0.065), shade(skin, 0.5), [0, -0.59, 0.931]);
+  }
+  if (spec.mullet) {                    // long at the back (reference photo, 10 Dec 2026): straight dark hair from under the cap, past the nape, to about the shoulders
+    const nk = -(BUILD[spec.build].neck + 0.17), mc = shade(HAIR.nearBlack, 0.95);
+    A(loft([{ y: 0.40, rx: 0.70, rz: 0.30, z: -0.78 }, { y: 0.0, rx: 0.72, rz: 0.26, z: -0.86 }, { y: -0.6, rx: 0.62, rz: 0.12, z: nk + 0.02 }, { y: -1.2, rx: 0.66, rz: 0.10, z: nk - 0.05 }, { y: -1.6, rx: 0.70, rz: 0.09, z: nk - 0.12 }, { y: -1.94, rx: 0.64, rz: 0.06, z: nk - 0.2 }].reverse(), 10, { e: 0.9 }), mc);
   }
   if (spec.ratTail) {                   // one long, dark, wavy tail from under the back of the cap down to the top of the back tattoo (the rest is buzzed)
     const nk = -(BUILD[spec.build].neck + 0.17);
@@ -335,10 +409,14 @@ function footGeo(H, fw, k) {       // heel at the back, toes forward (+z), sole 
   const R = [[-0.045, 0.016, 0.012], [-0.032, 0.024, 0.026], [-0.004, 0.026, 0.029], [0.04, 0.031, 0.017], [0.085, 0.034, 0.011], [0.106, 0.026, 0.007]];
   const g = loft(R.map((q) => ({ y: q[0] * H * k, rx: q[1] * H * fw * k, rz: q[2] * H * k, z: -q[2] * H * k })), 8, { e: 0.8 }); g.rotateX(Math.PI / 2); return g;
 }
-function addFoot(bt, spec, H, fw, skinPaint) {
+function addFoot(bt, spec, H, fw, skinPaint, lr) {
   const kind = spec.feet || 'bare', sc = spec.shoeCol || '#333333';
-  if (kind === 'shoes') { bt.add(box(H * 0.066 * fw, H * 0.011, H * 0.168), mix(sc, '#ffffff', 0.75), [0, H * 0.0055, H * 0.032]); bt.add(footGeo(H, fw, 1.12), sc, [0, H * 0.009, 0]);
-    bt.add(box(H * 0.03 * fw, H * 0.006, H * 0.05), mix(sc, '#ffffff', 0.55), [0, H * 0.046, H * 0.045], [0.42, 0, 0]); }
+  if (kind === 'shoes') {                                                                             // low black shoes: a dark sole, a closed upper with a heel cup, laces barely lighter
+    bt.add(footGeo(H, fw, 1.075), mix(sc, '#ffffff', 0.03), null, null, [1, 0.17, 1]); bt.add(footGeo(H, fw, 1.06), sc, [0, H * 0.008, 0], null, [1, 0.8, 1]);      // upper squashed so the collar sits low round the ankle; the sole follows the shoe's outline, about 5mm proud of it
+    bt.add(box(H * 0.046 * fw, H * 0.026, H * 0.024), sc, [0, H * 0.021, -H * 0.026]);
+    bt.add(box(H * 0.022 * fw, H * 0.004, H * 0.04), mix(sc, '#ffffff', 0.035), [0, H * 0.044, H * 0.04], [0.45, 0, 0]);
+    if (spec.socks) { const r0 = lr * 0.46 + H * 0.003;                                                // short ankle socks, showing a few centimetres above the shoe
+      bt.add(loft([{ y: H * 0.05, rx: r0, rz: r0 * 1.06 }, { y: H * 0.08, rx: r0 * 1.02, rz: r0 * 1.08 }, { y: H * 0.088, rx: r0 * 1.0, rz: r0 * 1.05 }], 8), spec.socks); } }
   else if (kind === 'slides') { const lift = H * 0.011;                                               // pool slides: a thick sole and one broad band over the foot
     bt.add(footGeo(H, fw, 1), skinPaint, [0, lift, 0]); bt.add(box(H * 0.068 * fw, H * 0.011, H * 0.166), sc, [0, H * 0.0055, H * 0.031]);
     bt.add(box(H * 0.076 * fw, H * 0.034, H * 0.052), sc, [0, lift + H * 0.016, H * 0.056], [0.1, 0, 0]); }
@@ -412,10 +490,13 @@ export function makePerson(spec) {
       bb.add(loft([Y(0.772, X, 0.9), Y(0.788, X, 0.9), Y(0.799, X * 0.95, 0.93), Y(0.808, X * 0.84, 0.96)], 12, { e: 0.92 }), lowCol);
       bb.add(loft([Y(0.808, X * 0.84, 0.96), Y(0.818, X * 0.64, 0.98), at(0.827, 1.025)], 12, { e: 0.92 }), upCol); }
   }
+  const cbInv = [];                    // the collar bone pieces, kept so the necklace can sit over them
   if (!shirt) {                                                                                                                      // shirt off: abs, navel, collar bones
     if (!ink) for (const row of [0.703, 0.670, 0.637]) for (const sx of [-1, 1]) { const x = sx * sh * 0.2, bx = box(sh * 0.31, H * 0.027, H * 0.014); bx.rotateY(sx * 0.16); bx.translate(x, row * H, frontZ(row, x) - H * 0.0035);
       bb.add(cylUV(bx, T[0].y, T[T.length - 1].y, RECT.torso), bare); }                                                              // (the tattooed torso has its abs drawn as shadow in the picture, so the ink is not broken up)
-    for (const sx of [-1, 1]) { const cb = box(sh * 0.62, H * 0.008, H * 0.01); cb.rotateZ(sx * 0.12); cb.rotateY(sx * 0.3); cb.translate(sx * sh * 0.42, H * 0.812, frontZ(0.812, sh * 0.42) - H * 0.001); bb.add(cylUV(cb, T[0].y, T[T.length - 1].y, RECT.torso), ink ? skin : bare); }
+    for (const sx of [-1, 1]) { const cx = sx * sh * 0.42, ey = H * 0.004, sl = Math.atan(-(frontZ(0.812, Math.abs(cx) + ey) - frontZ(0.812, Math.abs(cx) - ey)) / (2 * ey));      // collar bones: laid along the curve of the chest (they stand out only about 2mm), so a necklace can lie over them
+      const M = new THREE.Matrix4().makeTranslation(cx, H * 0.812, frontZ(0.812, Math.abs(cx)) - H * 0.003).multiply(new THREE.Matrix4().makeRotationY(sx * sl)).multiply(new THREE.Matrix4().makeRotationZ(sx * 0.12));
+      const cb = box(sh * 0.62, H * 0.008, H * 0.01); cb.applyMatrix4(M); cbInv.push([M.clone().invert(), sh * 0.31, H * 0.004, H * 0.005]); bb.add(cylUV(cb, T[0].y, T[T.length - 1].y, RECT.torso), ink ? skin : bare); }
     if (B.trap > 0.6) for (const sx of [-1, 1]) { const tr = poly([[sx * neckR * 0.8, H * 0.85, -U * 0.2], [sx * sh * 0.86, H * 0.812, -d * 0.15], [sx * neckR * 0.8, H * 0.82, d * 0.3], [sx * neckR * 0.8, H * 0.81, -d * 0.6]], sx > 0 ? [[0, 2, 1], [0, 1, 3], [0, 3, 2], [1, 2, 3]] : [[0, 1, 2], [0, 3, 1], [0, 2, 3], [1, 3, 2]]);
       tr.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(8), 2)); bb.add(cylUV(tr, T[0].y, T[T.length - 1].y, RECT.torso), bare); }           // traps
   }
@@ -426,10 +507,17 @@ export function makePerson(spec) {
     bb.add(box(H * 0.012, H * 0.07, H * 0.006), shade(topCol, 0.8), [0, H * 0.79, frontZ(0.79, 0) + H * 0.001]);
     for (const k of [0, 1]) bb.add(box(H * 0.006, H * 0.006, H * 0.004), '#F4F1EA', [0, H * (0.805 - k * 0.03), frontZ(0.80 - k * 0.03, 0) + H * 0.004]); }
   bb.add(loft([{ y: H * 0.822, rx: neckR * 1.1, rz: neckR * 1.08, z: -U * 0.06 }, { y: H * 0.86, rx: neckR, rz: neckR, z: -U * 0.08 }, { y: H * 0.896, rx: neckR * 0.96, rz: neckR * 0.98, z: -U * 0.1 }], 10, { uv: RECT.neck }), bare);
-  if (spec.chain) { const silver = '#DCDFE2', A0 = H * 0.838, lowY = 0.79, low = new V3(0, H * lowY, frontZ(lowY, 0) + H * 0.004);
-    for (const sx of [-1, 1]) { const a = new V3(sx * neckR * 1.0, A0, U * 0.1), m = new V3(sx * neckR * 0.75, H * 0.815, frontZ(0.815, neckR * 0.75) + H * 0.003);
-      bb.addM(new THREE.CylinderGeometry(H * 0.0019, H * 0.0019, a.distanceTo(m), 4), silver, segMatrix(a, m)); bb.addM(new THREE.CylinderGeometry(H * 0.0019, H * 0.0019, m.distanceTo(low), 4), silver, segMatrix(m, low)); }
-    bb.add(box(H * 0.009, H * 0.014, H * 0.004), '#EEF0F2', [0, H * lowY - H * 0.008, low.z + H * 0.001]); }
+  if (spec.chain) {                    // a thin chain laid on the skin: round the neck, then a soft U on the chest to the top of the sternum. Each point is found by casting
+    // a ray out from the middle of the neck against the body actually built (neck, chest, collar bones), so no part of it is inside the body or out in the air
+    const silver = '#DCDFE2', cr = H * 0.00095, gap = cr + H * 0.0007, zc = -U * 0.07, yTop = H * 0.858, yLow = H * 0.806;
+    const tris = []; for (const g of bb.geos()) { const P = g.attributes.position.array; for (let i = 0; i < P.length; i += 9) tris.push(P.slice(i, i + 9)); }
+    const out = (y, th) => { const o = new V3(0, y, zc), d = new V3(Math.sin(th), 0, Math.cos(th)), e1 = new V3(), e2 = new V3(), pv = new V3(), tv = new V3(), qv = new V3(), a = new V3(), b = new V3(), c = new V3(); let best = 0;
+      for (const t of tris) { a.set(t[0], t[1], t[2]); b.set(t[3], t[4], t[5]); c.set(t[6], t[7], t[8]); e1.subVectors(b, a); e2.subVectors(c, a); pv.crossVectors(d, e2); const det = e1.dot(pv); if (Math.abs(det) < 1e-12) continue;
+        tv.subVectors(o, a); const u = tv.dot(pv) / det; if (u < 0 || u > 1) continue; qv.crossVectors(tv, e1); const v = d.dot(qv) / det; if (v < 0 || u + v > 1) continue; const k = e2.dot(qv) / det; if (k > best) best = k; }
+      return { p: o.clone().addScaledVector(d, best + gap), r: best }; };
+    const pts = []; for (let i = 0; i <= 48; i++) { const th = Math.PI * (i / 24 - 1), y = yLow + (yTop - yLow) * Math.min(1, 0.8 * (1 - Math.cos(th))); pts.push(out(y, th).p); }      // th 0 is straight ahead; flat at the bottom, so a soft U
+    for (let i = 0; i < pts.length - 1; i++) { const a = pts[i], b = pts[i + 1]; bb.addM(new THREE.CylinderGeometry(cr, cr, a.distanceTo(b) + cr, 4), silver, segMatrix(a, b)); }
+    const pY = yLow - H * 0.008, pz = Math.max(out(pY + H * 0.006, 0).p.z, out(pY - H * 0.006, 0).p.z); bb.add(box(H * 0.008, H * 0.012, H * 0.003), '#EEF0F2', [0, pY, pz + H * 0.001]); }      // the pendant, resting on the top of the sternum
 
   // head
   const head = new THREE.Group(); head.position.set(0, H - 1.27 * U, 0); ub.add(head); const hb = batcher(head); makeHead(spec, U, hb); hb.flush();
@@ -475,7 +563,7 @@ export function makePerson(spec) {
     const kn = new THREE.Group(); kn.position.y = -L1; p.add(kn); const sb = batcher(kn);
     sb.add(loft([{ y: H * 0.012, rx: lr * 0.56, rz: lr * 0.6, z: lr * 0.04 }, { y: -L2 * 0.28, rx: lr * 0.6, rz: lr * 0.66, z: -lr * 0.12 }, { y: -L2 * 0.5, rx: lr * 0.52, rz: lr * 0.56, z: -lr * 0.1 }, { y: -L2 * 0.8, rx: lr * 0.36, rz: lr * 0.38 }, { y: -L2 - H * 0.006, rx: lr * 0.32, rz: lr * 0.34 }], 8, { uv: sx < 0 ? RECT.calfR : RECT.calfL }), bare); sb.flush();
     const an = new THREE.Group(); an.position.y = -L2; kn.add(an); const ftb = batcher(an), fg = new THREE.Group(); fg.position.y = -H * 0.04; an.add(fg);
-    const fbt = batcher(fg); addFoot(fbt, spec, H, fw, skin); fbt.flush(); ftb.flush(); fg.rotation.y = sx * 0.12;
+    const fbt = batcher(fg); addFoot(fbt, spec, H, fw, skin, lr); fbt.flush(); ftb.flush(); fg.rotation.y = sx * 0.12;
     p.userData.knee = kn; p.userData.ankle = an; legs.push(p);
   }
 
@@ -487,7 +575,7 @@ export function makePerson(spec) {
 
   const A = spec.stride || 0.40, sinA = Math.sin(A), phase = (spec.h * 37) % TAU, turn = spec.headTurn === undefined ? 1 : spec.headTurn;
   const tri = (x) => 0.85 * (2 / Math.PI) * Math.asin(Math.sin(x)) + 0.15 * Math.sin(x);
-  g.userData.spec = spec; g.userData.topY = H + (spec.hair === 'bigCurls' ? U * 0.5 : spec.hair === 'tightCurls' ? U * 0.4 : spec.cap ? U * 0.2 : U * 0.1);
+  g.userData.spec = spec; g.userData.topY = H + (spec.hair === 'bigCurls' ? U * 0.5 : spec.hair === 'tightCurls' ? U * 0.4 : spec.cap ? U * 0.2 : spec.hair === 'sweptBack' ? U * 0.3 : U * 0.1);
   g.userData.tick = (t, walking, speed) => {
     if (walking) {
       const w = Math.PI * (speed || 1) / (2 * hipY * sinA), ph = t * w + phase, hA = Math.asin(sinA * tri(ph)), cs = Math.cos(ph);
@@ -623,6 +711,16 @@ export class Crowd {
     this.inner.visible = !plan;
     if (this.frozen || !this.group.visible || (typeof document !== 'undefined' && document.hidden)) { this.last = null; return; }
     const dt = this.last === null ? 0 : Math.min(0.1, now - this.last); this.last = now; if (dt > 0) this.step(dt);
+  }
+  setLook(look) {                 // called by the page's applyLook(): White = greys, every other look = full colour (Flat keeps the colours: the figures are already flat colour)
+    const white = look === 'white' || look === 'plain'; this.look = look; const c = new THREE.Color();
+    this.inner.traverse((o) => { if (!o.isMesh || o.layers.mask !== 1) return; const g = o.geometry;
+      if (g.attributes.color && !o.userData.colC) { const C = g.attributes.color, W = C.clone();
+        for (let i = 0; i < C.count; i++) { c.setRGB(C.getX(i), C.getY(i), C.getZ(i)); const s = c.clone().convertLinearToSRGB(), v = greyOf(s.r, s.g, s.b); c.setRGB(v, v, v).convertSRGBToLinear(); W.setXYZ(i, c.r, c.g, c.b); }
+        o.userData.colC = C; o.userData.colW = W; }
+      if (o.userData.colC) g.setAttribute('color', white ? o.userData.colW : o.userData.colC);
+      if (!o.userData.matC) o.userData.matC = o.material;
+      o.material = white && o.userData.matC.userData.white ? o.userData.matC.userData.white : o.userData.matC; });
   }
   triangles() { let n = 0; this.inner.traverse((o) => { if (o.isMesh && o.layers.mask !== 2) { const g = o.geometry; n += (g.index ? g.index.count : g.attributes.position.count) / 3; } }); return n; }
 }

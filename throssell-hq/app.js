@@ -2,9 +2,9 @@
 // The ?v= on app.js (in index.html), model.js and data.js must be the same everywhere and change with every edit: phones keep old copies of these files otherwise.
 import * as THREE from 'three';
 import { OrbitControls } from './vendor/OrbitControls.js';
-import { NAME, DEFAULTS, OPTIONS, REGISTER, MODEL_ONLY, QUESTIONS, CHATGPT_PROMPT, CARDS, fmt } from './data.js?v=2026-12-09a';
-import { build, setLook, views, measure, materials } from './model.js?v=2026-12-09a';
-import { Crowd } from './people.js?v=2026-12-09a';
+import { NAME, DEFAULTS, OPTIONS, REGISTER, MODEL_ONLY, QUESTIONS, CHATGPT_PROMPT, CARDS, fmt } from './data.js?v=2026-12-10a';
+import { build, setLook, views, measure, materials } from './model.js?v=2026-12-10a';
+import { Crowd } from './people.js?v=2026-12-10a';
 
 const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
 const M = 0.001, V = (x, y, z) => new THREE.Vector3(x * M, z * M, -y * M);
@@ -57,8 +57,8 @@ function rebuild() {
   applyLook(); applyLayers(); clearTape(); placeSun(); notes();
 }
 function backdrop() { const rich = st.look === 'rich'; scene.background = rich && st.mode !== 'plan' ? (RICHSKY || (RICHSKY = richSky())) : rich || st.look === 'material' ? SKY : PAPER; }
-function applyLook() {           // surfaces, lights and sky only. No shape is touched.
-  const rich = st.look === 'rich', mat = st.look === 'material'; setLook(root, st.look); backdrop();
+function applyLook() {           // surfaces, lights and sky, and the people's colours (grey in White). No shape is touched.
+  const rich = st.look === 'rich', mat = st.look === 'material'; setLook(root, st.look); crowd.setLook(st.look); backdrop();
   scene.environment = rich ? (RICHSKY || (RICHSKY = richSky())) : null; scene.environmentIntensity = 0.45;
   sun.intensity = rich ? 2.4 : mat ? 2.6 : 2.0; hemi.intensity = rich ? 0.5 : mat ? 0.9 : 1.2; sun.color.set(rich ? '#fff1de' : '#ffffff');
   renderer.toneMappingExposure = rich ? 0.95 : 1.05;
@@ -826,6 +826,18 @@ async function selftest() {
     Object.assign(window.__peopleInfo, { minGap: Math.round(minGap), walked: dist.map((d) => Math.round(d)), maxPace: Math.round(maxPace), inWall: inWall.length, inPool: inPool.length }); ok('people: sampled every 0.1s for 60s, no two closer than 0.5m', minGap >= 500, `closest ${Math.round(minGap)}mm`);
     ok('people: walking pace never above 1.2m/s, and each faces the way it walks', maxPace <= 1201 && faced, `fastest ${(maxPace / 1000).toFixed(2)}m/s`);
     const r1 = JSON.stringify(run(10)), r2 = JSON.stringify(run(10)); ok('people: the same seed walks the same way twice', r1 === r2);
+    { const ids = P.map((p) => p.spec.id).sort().join(); ok('people: exactly eight ids, p1 to p8, each once', ids === 'p1,p2,p3,p4,p5,p6,p7,p8', ids); }      // (10 Dec part 8a)
+    { const l0 = st.look, c = new THREE.Color(), probe = () => { let chroma = 0, maps = 0, greyMaps = 0, pics = 0;      // the most colour on any corner of any figure (sRGB max - min), and whether picture-skinned parts use their grey picture
+        crowd.inner.traverse((o) => { if (!o.isMesh || o.layers.mask !== 1) return; const C = o.geometry.attributes.color;
+          if (C) for (let i = 0; i < C.count; i++) { c.setRGB(C.getX(i), C.getY(i), C.getZ(i)).convertLinearToSRGB(); chroma = Math.max(chroma, Math.max(c.r, c.g, c.b) - Math.min(c.r, c.g, c.b)); }
+          if (o.material.map) { maps++; if (o.material.userData.grey) { greyMaps++; const im = o.material.map.image, d = im.getContext('2d').getImageData(0, 0, im.width, im.height).data; for (let i = 0; i < d.length; i += 4 * 997) pics = Math.max(pics, Math.max(d[i], d[i + 1], d[i + 2]) - Math.min(d[i], d[i + 1], d[i + 2])); } } });
+        return { chroma: +chroma.toFixed(3), maps, greyMaps, pics }; };
+      const L = {}; for (const k of ['white', 'flat', 'material', 'rich']) { st.look = k; applyLook(); L[k] = probe(); } st.look = l0; applyLook();
+      ok('people match the White look: in White every figure is grey, no colour on any part (the tattoo picture in greys too)', L.white.chroma < 0.01 && L.white.maps > 0 && L.white.greyMaps === L.white.maps && L.white.pics === 0, JSON.stringify(L.white));
+      ok('people keep their colours in Flat, Material and Rich', ['flat', 'material', 'rich'].every((k) => L[k].chroma > 0.3 && L[k].greyMaps === 0), ['flat', 'material', 'rich'].map((k) => k + ' ' + L[k].chroma).join(', ')); }
+    { let txt = ''; try { txt = await (await fetch(new URL('people.js', import.meta.url), { cache: 'no-store' })).text(); } catch (e) { txt = ''; }      // fingerprints only, so no name is written in this file either
+      const fp = (w) => { let h = 0x811c9dc5; for (const ch of w) { h ^= ch.charCodeAt(0); h = Math.imul(h, 0x01000193) >>> 0; } return h; }, BAN = new Set([453993002, 643980469, 3227798725, 745201202, 3390809405, 2283579883, 2568964399, 3934579694, 3880724150]);
+      const hits = (txt.toLowerCase().match(/[a-z]+/g) || []).filter((w) => BAN.has(fp(w))).length; ok('people.js carries no family names', txt.length > 10000 && hits === 0, `${hits} found in ${txt.length} characters`); }
     crowd.reset(); crowd.run(12); if (v0) go(v0); else if (m0 !== st.mode) go('overview'); }
   open('stand'); click('lens-13'); ok('lens wide', st.lens === 13 && st.mode === 'walk'); const fw = persp.fov; click('lens-26'); ok('lens normal narrower than wide', st.lens === 26 && persp.fov < fw, `${fw.toFixed(1)} → ${persp.fov.toFixed(1)}`);
   { const f = frameRect(), hf = 2 * Math.atan(Math.tan(persp.fov * Math.PI / 360) * (f.w / stage.clientHeight)) * 180 / Math.PI, vf = 2 * Math.atan(Math.tan(persp.fov * Math.PI / 360) * (f.h / stage.clientHeight)) * 180 / Math.PI; const long = Math.max(hf, vf); ok('26mm lens: long side of frame sees 67.3°', Math.abs(long - 67.3) < 0.3, long.toFixed(2)); }
