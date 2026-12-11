@@ -2,9 +2,9 @@
 // The ?v= on app.js (in index.html), model.js and data.js must be the same everywhere and change with every edit: phones keep old copies of these files otherwise.
 import * as THREE from 'three';
 import { OrbitControls } from './vendor/OrbitControls.js';
-import { NAME, DEFAULTS, OPTIONS, REGISTER, MODEL_ONLY, QUESTIONS, CHATGPT_PROMPT, CARDS, fmt } from './data.js?v=2026-12-12a';
-import { build, setLook, views, measure, materials } from './model.js?v=2026-12-12a';
-import { Crowd } from './people.js?v=2026-12-12a';
+import { NAME, DEFAULTS, OPTIONS, REGISTER, MODEL_ONLY, QUESTIONS, CHATGPT_PROMPT, CARDS, fmt } from './data.js?v=2026-12-12b';
+import { build, setLook, views, measure, materials } from './model.js?v=2026-12-12b';
+import { Crowd } from './people.js?v=2026-12-12b';
 
 const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
 const M = 0.001, V = (x, y, z) => new THREE.Vector3(x * M, z * M, -y * M);
@@ -249,7 +249,7 @@ canvas.addEventListener('pointerup', (e) => { if (drUp(e)) return; if (!down || 
 // one-finger orbit), so a thumb drag swung the whole view instead of moving it. Now: one finger grabs the ground and the spot under it stays under it; a flick coasts to a stop.
 // Two fingers: twist to turn the yard with your fingers, pinch to zoom, and the ground stays under them. Two fingers sliding up or down together tilt the view. The mouse keeps three.js's controls.
 orbit._onTouchStart = () => { }; orbit._onTouchMove = () => { };      // three.js no longer acts on fingers in these views; the mouse and wheel are unchanged
-const OT = { FAR: 150, FLICK: 90, VMAX: 60, DECIDE: 12, MIN: 1, MAX: 120 };      // FAR: m from the view's centre past which the ground is too near the horizon to grab; FLICK: ms read on lift; VMAX: fastest coast m/s; DECIDE: px before two fingers pick tilt or twist
+const OT = { FAR: 150, FLICK: 90, VMAX: 60, DECIDE: 20, MIN: 1, MAX: 120 };      // FAR: m from the view's centre past which the ground is too near the horizon to grab; FLICK: ms read on lift; VMAX: fastest coast m/s; DECIDE: px before two fingers pick tilt or twist (12 Dec part 12 tilt: was 12, too few to read a real thumb; a twist counts by how far it carries the fingers)
 const ot = { f: new Map(), g0: null, two: null, hist: [], v: null, last: 0 }, otPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), otHit = new THREE.Vector3(), otSph = new THREE.Spherical();
 function otGround(cx, cy) {      // the ground (at the view centre's height) under a screen point, or null near or above the horizon
   const r = canvas.getBoundingClientRect(); persp.updateMatrixWorld(); drRay.setFromCamera(new THREE.Vector2((cx - r.left) / r.width * 2 - 1, -((cy - r.top) / r.height) * 2 + 1), persp); otPlane.constant = -orbit.target.y;
@@ -257,6 +257,11 @@ function otGround(cx, cy) {      // the ground (at the view centre's height) und
 function otShift(d) { persp.position.add(d); orbit.target.add(d); persp.lookAt(orbit.target); persp.updateMatrixWorld(); }
 function otKeep(g0, cx, cy) { const h = otGround(cx, cy); if (!g0 || !h) return null; const d = g0.clone().sub(h); d.y = 0; if (d.length() > 25) d.setLength(25); otShift(d); return d; }      // move so g0 is under (cx, cy) again
 function otMid() { const [a, b] = [...ot.f.values()]; return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.hypot(b.x - a.x, b.y - a.y), ang: Math.atan2(b.y - a.y, b.x - a.x), ay: a.y, by: b.y }; }
+// 12 Dec part 12 tilt: the old rule (up/down more than 2x sideways, spacing within 12px, twist under 0.12) missed a normal thumb-and-finger slide, so tilt never came on.
+// Now a slide counts as tilt when the middle of the two fingers goes up or down more than 1.2x as far as it goes sideways, neither finger goes clearly the other way,
+// the spacing changes by less than 30% of that slide (and never 30px), and the twist moves each finger less than half that slide. A real pinch or twist fails these and still pinches or twists.
+function otIsTilt(dy1, dy2, mx, my, dd, da, d) { const v = Math.abs(my), s = Math.sign(my) || 1, arc = Math.abs(da) * d / 2;
+  return v > 1.2 * Math.abs(mx) && Math.min(dy1 * s, dy2 * s) > -0.3 * v && Math.abs(dd) < Math.min(30, Math.max(6, 0.3 * v)) && arc < 0.5 * v && Math.abs(da) < 0.35; }
 const otTouch = (e) => e.pointerType === 'touch' && st.mode === 'orbit';
 canvas.addEventListener('pointerdown', (e) => { if (!otTouch(e)) return; if (e.isPrimary) ot.f.clear(); if (ot.f.size >= 2) return; ot.f.set(e.pointerId, { x: e.clientX, y: e.clientY }); ot.v = null; ot.hist = [];
   if (ot.f.size === 1) { ot.g0 = otGround(e.clientX, e.clientY); ot.two = null; } else { down = null; const m = otMid(); ot.two = { s: m, p: m, kind: '', g0: otGround(m.x, m.y) }; ot.g0 = null; } });      // a second finger is never a tap
@@ -264,8 +269,8 @@ canvas.addEventListener('pointermove', (e) => { if (!ot.f.has(e.pointerId) || st
   if (ot.f.size === 1) { if (down && !down.moved) return; if (!ot.g0) { ot.g0 = otGround(e.clientX, e.clientY); return; } const d = otKeep(ot.g0, e.clientX, e.clientY); if (d) { ot.hist.push([now, d.x, d.z]); while (ot.hist.length && now - ot.hist[0][0] > OT.FLICK) ot.hist.shift(); } if (st.view) { st.view = ''; markView(); } return; }
   const t = ot.two; if (!t) return; const m = otMid();
   if (!t.kind) { const dy1 = m.ay - t.s.ay, dy2 = m.by - t.s.by, moved = Math.max(Math.abs(m.x - t.s.x), Math.abs(m.y - t.s.y), Math.abs(m.d - t.s.d)); let da = m.ang - t.s.ang; if (da > Math.PI) da -= 2 * Math.PI; if (da < -Math.PI) da += 2 * Math.PI;
-    if (moved < OT.DECIDE && Math.abs(da) < 0.12) return; t.kind = Math.sign(dy1) === Math.sign(dy2) && Math.abs(m.y - t.s.y) > 2 * Math.abs(m.x - t.s.x) && Math.abs(m.d - t.s.d) < OT.DECIDE && Math.abs(da) < 0.12 ? 'tilt' : 'map'; t.p = t.s; }      // both fingers up or down together: tilt; anything else: twist, pinch and drag
-  if (t.kind === 'tilt') { const off = persp.position.clone().sub(orbit.target); otSph.setFromVector3(off); otSph.phi = Math.max(0.05, Math.min(orbit.maxPolarAngle, otSph.phi - (m.y - t.p.y) * Math.PI / stage.clientHeight)); off.setFromSpherical(otSph); persp.position.copy(orbit.target).add(off); persp.lookAt(orbit.target); }
+    if (Math.max(moved, Math.abs(da) * t.s.d / 2) < OT.DECIDE) return; t.kind = otIsTilt(dy1, dy2, m.x - t.s.x, m.y - t.s.y, m.d - t.s.d, da, t.s.d) ? 'tilt' : 'map'; t.p = t.s; }      // both fingers up or down together: tilt; anything else: twist, pinch and drag
+  if (t.kind === 'tilt') { const off = persp.position.clone().sub(orbit.target); otSph.setFromVector3(off); otSph.phi = Math.max(0.05, Math.min(orbit.maxPolarAngle, otSph.phi - (m.y - t.p.y) * (orbit.maxPolarAngle - 0.05) / (0.75 * stage.clientHeight))); off.setFromSpherical(otSph); persp.position.copy(orbit.target).add(off); persp.lookAt(orbit.target); }      // tilt, 12 Dec part 12 tilt: a slide of three-quarters of the screen covers the whole range, straight down to the horizon (was half the screen, so a short slide overshot)
   else { const g = t.g0; if (g) { let da = m.ang - t.p.ang; if (da > Math.PI) da -= 2 * Math.PI; if (da < -Math.PI) da += 2 * Math.PI; const ax = new THREE.Vector3(0, 1, 0);      // turn and zoom about the ground under the fingers, then put that ground back under them
       persp.position.sub(g).applyAxisAngle(ax, da).add(g); orbit.target.sub(g).applyAxisAngle(ax, da).add(g);
       const dist = persp.position.distanceTo(orbit.target), k = Math.max(OT.MIN / dist, Math.min(OT.MAX / dist, m.d > 0 ? t.p.d / m.d : 1)); persp.position.sub(g).multiplyScalar(k).add(g); orbit.target.sub(g).multiplyScalar(k).add(g); orbit.target.y = g.y;
@@ -1265,6 +1270,11 @@ async function selftest() {
     ok('overview, two fingers: a clockwise twist turns the yard clockwise with them (0.3 rad), the ground between the fingers stays put, and it is never a tap', Math.abs(turned - 0.3) < 0.02 && !!gm && !!gm2 && gm.distanceTo(gm2) < 0.05 && $('#card').hidden, `turned ${turned.toFixed(3)}, moved ${gm && gm2 ? gm.distanceTo(gm2).toFixed(3) : 'none'}m`);
     const d0 = dist(); await twist([1, 1.2, 1.4, 1.6, 1.8, 2].map((s) => ring(0.3, 60 * s))); const d1 = dist(); ok('overview, pinch: spreading two fingers to twice as far apart zooms in to half the distance', Math.abs(d1 / d0 - 0.5) < 0.02, `${d0.toFixed(2)} to ${d1.toFixed(2)}m`);
     const p1 = pol(); await twist([0, 1, 2, 3, 4, 5].map((k) => [[cx - 50, cy - 100 + 12 * k], [cx + 50, cy - 100 + 12 * k]])); ok('overview, two fingers slid down together tilt the view to look more straight down', pol() < p1 - 0.05, `${p1.toFixed(3)} to ${pol().toFixed(3)}`);
+    // 12 Dec part 12 tilt: a real thumb-and-finger slide is not perfect. Fingers 90px apart slide up 150px; both drift 20px sideways, the spacing opens 15px and one finger lags a little. It must still tilt.
+    const p2 = pol(), d2 = dist(); await twist([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((k) => [[cx - 45 + 2 * k, cy + 60 - 15 * k], [cx + 45 + 3.5 * k, cy + 60 - 12 * k]]));
+    ok('overview, an imperfect two-finger slide up (20px sideways drift, spacing 15px wider, one finger lagging) still tilts the view toward the horizon, with no zoom', pol() > p2 + 0.1 && Math.abs(dist() / d2 - 1) < 0.01, `tilt ${p2.toFixed(3)} to ${pol().toFixed(3)}, distance ${d2.toFixed(2)} to ${dist().toFixed(2)}m`);
+    const p3 = pol(), d3 = dist(); await twist([0, 1, 2, 3, 4, 5, 6].map((k) => [[cx - 40 - 10 * k, cy + k], [cx + 40 + 10 * k, cy + 2 * k]]));
+    ok('overview, a clear pinch (fingers 80px to 200px apart, drifting 6-12px down) zooms and does not tilt', Math.abs(pol() - p3) < 1e-6 && d3 / dist() > 2, `tilt ${p3.toFixed(3)} to ${pol().toFixed(3)}, distance ${d3.toFixed(2)} to ${dist().toFixed(2)}m`);
     go('overview'); }
     go('overview'); await wait(100);
     let nav = Object.getOwnPropertyDescriptor(navigator, 'standalone'), seen0 = null; try { seen0 = localStorage.getItem('cards-seen'); localStorage.removeItem('cards-seen'); } catch (e) { /* no storage */ }
