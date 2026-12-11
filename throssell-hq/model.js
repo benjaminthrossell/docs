@@ -1,6 +1,6 @@
 // model.js — builds every shape from data.js. Looks swap materials only; geometry never changes with the look.
 import * as THREE from 'three';
-import { derive, PLACEHOLDER as P, PALETTE, HW, fmt } from './data.js?v=2026-12-10a';
+import { derive, PLACEHOLDER as P, PALETTE, HW, fmt } from './data.js?v=2026-12-11a';
 
 const M = 0.001;
 // ---------- textures (drawn once) ----------
@@ -208,20 +208,22 @@ export function build(o) {
     box(S, 'houseFront', fx0, xRw, -HD, yB, 0, ze, 'brick', fi);
     const win = (name, fn, at, a0, a1, z0, z1, red, n = 1) => { if (red) fn(S, name + 'Brick', at, RC(a0 - 120, a1 + 120, Math.max(0, z0 - 120), z1 + 120), 'dRed', bInfo('Brick surround')); fn(S, name + 'Frame', at, RC(a0, a1, z0, z1), 'dFrame', bInfo('Window or door frame'));
       const w = (a1 - a0 - 60) / n; for (let k = 0; k < n; k++) fn(S, name + 'Glass' + k, at, RC(a0 + 60 + k * w, a0 + (k + 1) * w, z0 + 60, z1 - 60), 'dGlass', bInfo('Glass')); };
-    win('kitchenDoor', decalY, HW, 250, 1150, 0, 2100, false); win('kitchenWindow', decalY, HW, 1250, 3870, 1000, 2250, true, 2);      // window from the plan; the plan shows no door here, the door is kept from the photos (see HOUSE-FROM-PLAN.md)
-    const ux0 = -400, ux1 = 4470, bx0 = 40, by = HW - 1800, xc = (ux0 + ux1) / 2, sl = (6500 - 5300) / (xc - ux0), bi = bInfo('Balcony and upper storey');      // upper storey width follows its roof in the aerial picture
-    box(S, 'balcony', bx0, ux1, by, HW, 2900, 3150, 'render', bi); box(S, 'balconySide', bx0, bx0 + 40, by, HW, 3150, 4150, 'alu', bi); box(S, 'balconySideR', ux1 - 40, ux1, by, HW, 3150, 4150, 'alu', bi); box(S, 'balconyRail', bx0 + 40, ux1 - 40, HW - 40, HW, 4110, 4150, 'alu', bi, { cast: false });
-    box(S, 'boxGutter', ux1, fx0, yB, HW, 2900, 2960, 'alu', bi, { cast: false });
-    for (let x = bx0 + 40; x <= ux1 - 80 + 1; x += (ux1 - bx0 - 120) / 4) box(S, 'balconyPost', x, x + 40, HW - 40, HW, 3150, 4110, 'alu', bi, { cast: false, edges: false });
-    for (let z = 3330; z < 4100; z += 190) box(S, 'balconyWire', bx0 + 40, ux1 - 40, HW - 25, HW - 15, z, z + 10, 'steel', bi, { cast: false, edges: false });
+    win('kitchenDoor', decalY, HW, 250, 1150, 0, 2100, false); win('kitchenWindow', decalY, HW, P.kitchenWin0, P.kitchenWin1, 1000, 2250, true, 2);      // ground floor plan: "NEW WINDOW F 1286-3175", 3,175 wide, ending at the 4,390 corner post (PART 10). The plan shows no door here; the door is kept from the photos (F3, see HOUSE-FROM-PLAN.md)
+    const ux0 = 0, ux1 = P.kitchenX, bx0 = 0, by = HW - P.upperFrontBack, bf = HW + P.balconyOut, xc = (ux0 + ux1) / 2, sl = (6500 - 5300) / (xc - ux0);      // upper floor plan (PART 10): retreat 4,640 wide over the kitchen (90 + 4,460 + 90), sliding doors about 3,600 behind the kitchen wall, balcony cantilevered 1,400 past it
+    const bi = I('Balcony and upper storey', ['Balcony 4,640 wide, cantilevered 1,400 past the kitchen wall (upper floor plan)', 'Covered: the roof runs over the balcony', '1,000 high stud-frame side walls', 'Sliding doors about 3,600 behind the kitchen wall (hand-marked on the plan)', 'Door / window 2,849 wide, 1,541 from the garage wall'], 'From the plan', '4', 'Plan and side walls from the upper floor plan. Heights and roof pitch are from photos, by eye.');
+    box(S, 'balcony', bx0, ux1, by, bf, 2900, 3150, 'render', bi); box(S, 'balconyEdge', bx0, ux1, bf - 90, bf, 2900, 3150, 'charcoal', bi, { cast: false });      // 250 × 90 PFC on the outer edge
+    box(S, 'balconySide', bx0, bx0 + 90, by, bf, 3150, 4150, 'render', bi); box(S, 'balconySideR', ux1 - 90, ux1, by, bf, 3150, 4150, 'render', bi); box(S, 'balconyRail', bx0 + 90, ux1 - 90, bf - 40, bf, 4110, 4150, 'alu', bi, { cast: false });      // side walls: "1000mm high studframe balustrade wall"
+    if (fx0 > ux1) box(S, 'boxGutter', ux1, fx0, yB, HW, 2900, 2960, 'alu', bi, { cast: false });
+    for (let x = bx0 + 90; x <= ux1 - 130 + 1; x += (ux1 - bx0 - 220) / 4) box(S, 'balconyPost', x, x + 40, bf - 40, bf, 3150, 4110, 'alu', bi, { cast: false, edges: false });
+    for (let z = 3330; z < 4100; z += 190) box(S, 'balconyWire', bx0 + 90, ux1 - 90, bf - 25, bf - 15, z, z + 10, 'steel', bi, { cast: false, edges: false });
     prism(S, 'houseUpper', [[ux0, 2900], [ux1, 2900], [ux1, 5300], [xc, 6500], [ux0, 5300]], yU, by, 'render', bi);
-    { const a0 = bx0 + 160, a1 = ux1 - 200, w = (a1 - a0 - 60) / 3; decalY(S, 'upperFrame', by, RC(a0, a1, 3150, 5200), 'dFrame', bi); for (let k = 0; k < 3; k++) decalY(S, 'upperGlass' + k, by, RC(a0 + 60 + k * w, a0 + (k + 1) * w, 3210, 5140), 'dGlass', bi); }
+    { const a0 = P.upperDoor0, a1 = P.upperDoor1, w = (a1 - a0 - 60) / 3; decalY(S, 'upperFrame', by, RC(a0, a1, 3150, 5200), 'dFrame', bi); for (let k = 0; k < 3; k++) decalY(S, 'upperGlass' + k, by, RC(a0 + 60 + k * w, a0 + (k + 1) * w, 3210, 5140), 'dGlass', bi); }
     decalY(S, 'upperGable', by, [[ux0 + 350 / sl + 200, 5350], [ux1 - 350 / sl - 200, 5350], [xc, 6500 - 350]], 'dGlass', bi);
     const vRoof = (name, xl, xc2, xr, ze, za, s, y0, y1, th, info, mk = 'roofG', sR = s) => { const L = [xl, za - (xc2 - xl) * s], Rr = [xr, za - (xr - xc2) * sR];
       prism(S, name, [L, [xc2, za], Rr, [Rr[0], Rr[1] - th], [xc2, za - th], [L[0], L[1] - th]], y0, y1, mk, info);
       prism(S, name + 'Soffit', [[L[0], L[1] - th], [xc2, za - th], [Rr[0], Rr[1] - th], [Rr[0], Rr[1] - th - 30], [xc2, za - th - 30], [L[0], L[1] - th - 30]], y0, y1, 'soffit', info, { cast: false });
       prism(S, name + 'Barge', [L, [xc2, za], Rr, [Rr[0], Rr[1] - th - 30], [xc2, za - th - 30], [L[0], L[1] - th - 30]], y1, y1 + 40, 'trim', info, { cast: false }); };
-    vRoof('houseRoof', ux0 - 300, xc, ux1 + 300, 5300, 6700, sl, yU - 3, HW + 700, 200, bi, 'roofD');
+    vRoof('houseRoof', ux0 - 300, xc, ux1 + 300, 5300, 6700, sl, yU - 3, bf + P.balconyRoofOver, 200, bi, 'roofD');      // "BALCONY Roof over": the roof covers the balcony, its edge about 250 past the balcony on the upper floor plan
     // alfresco (ground floor plan): open at the yard end, 7,260 wide, 5,160 deep to the 7-leaf bifold doors, steel portal and pier at the front. Top (4,500) and front edge (the zero line) from the brief.
     const ax1 = P.alfrescoX1, xa = P.alfrescoRidgeX, AD = P.alfrescoDepth, saL = (4500 - 2600) / (xa - fx0), saR = (4500 - 2600) / (ax1 - xa), sa = saR, ai = I('Alfresco and house', ['Roof height about 4,500', 'Tile edge is the zero line for pool measurements', '7,260 wide, 5,160 deep, open at the yard end (ground floor plan)', '7-leaf bifold doors 5,770 wide at the back'], 'Reported estimate', '4', 'Footprint from the ground floor plan. Roof shape and colours are from photos, by eye.');
     prism(S, 'alfrescoBack', [[fx0, 0], [ax1, 0], [ax1, 2600], [xa, 4500], [fx0, 2600]], yB, -AD, 'brick', ai);
@@ -230,10 +232,14 @@ export function build(o) {
     box(S, 'alfPier', ax1 - 720, ax1, -400, 0, 0, 2600, 'brick', pInfo('Alfresco pier (720)'));
     box(S, 'alfPortal', fx0, ax1 - 720, -250, 0, 2350, 2600, 'charcoal', pInfo('Steel portal'), { cast: false });
     box(S, 'alfrescoSide', ax1, G.boundaryX, yB, 0, 0, 2400, 'brick', bInfo('House side wall (pool equipment side)'));
+    { // pool equipment shed (PART 10): position and size from the ground floor plan's hand-marked "pump area" 1,550 × 1,610 beside the boundary, in front of the alfresco wall; slab 100 and roof heights 1,500 / 1,200 from the brief (27.3, 27.4)
+      const qx1 = G.screenX, qx0 = qx1 - P.pumpW, qy1 = P.pumpD, zs = 100, qi = I('Pool equipment shed', ['Area 1,550 × 1,610 (hand-marked on the ground floor plan)', 'Slab 100 thick, against the alfresco brick wall', 'Roof about 1,500 high on the pool side, 1,200 on the boundary side', 'Heat pump not drawn'], 'Placeholder', '27', 'Position from the plan, heights from the brief. The shed walls and the heat pump platform are not designed yet.');
+      box(S, 'shedSlab', qx0, qx1, 0, qy1, 0, zs, 'grey', qi, { cast: false });
+      prism(S, 'shed', [[qx0 + 50, zs], [qx1 - 50, zs], [qx1 - 50, zs + 1200], [qx0 + 50, zs + 1500]], 0, qy1 - 50, 'cream', qi); }
     box(S, 'sideRoof', ax1 + 300, G.boundaryX - 150, -6400, -300, 2400, 2460, 'roofG', bInfo('House side wall (pool equipment side)'), { cast: false });
     decalY(S, 'alfHeader', -AD, RC(P.bifoldX0, P.bifoldX1, 0, 2310), 'dFrame', ai); { const n = 7, w = (P.bifoldX1 - P.bifoldX0 - 60) / n; for (let k = 0; k < n; k++) decalY(S, 'alfDoor' + k, -AD, RC(P.bifoldX0 + 60 + k * w, P.bifoldX0 + (k + 1) * w, 60, 2250), 'dGlass', ai); }
     decalY(S, 'alfGable', 0, [[fx0 + 350 / saL, 2650], [ax1 - 350 / saR, 2650], [xa, 4500 - 300]], 'dGlass', ai);
-    vRoof('alfrescoRoof', fx0, xa, ax1 + 300, 2600, 4500, saL, yU, 800, 150, ai, 'roofD', saR);
+    vRoof('alfrescoRoof', fx0, xa, ax1 + 300, 2600, 4500, saL, yU, P.alfrescoRoofOut, 150, ai, 'roofD', saR);      // ground floor plan: "roof over" line 1,200 past the portal (F12); the upper floor plan's roof outline reads about 1,130
     for (let k = 0; k < 3; k++) { const x0 = xa + 300, x1 = xa + 1350, y1 = -1450 - k * 1480, zz = (x) => 4500 - (x - xa) * sa + 30; face(S, 'skylight' + k, [[x0, y1 - 740, zz(x0)], [x1, y1 - 740, zz(x1)], [x1, y1, zz(x1)], [x0, y1, zz(x0)]], 'dGlass', ai); }
     // garage and granny flat: render to the shower recess, brick beyond, pitched roof with a small gable at the rear (from photos)
     const gi = bInfo('Garage and granny flat (photo detail)'), zr = ze + (GD / 2 + ov) * tp, yg = gR - 1500, sk = gR + ov - yg, zg = ze + sk * tp, xm = -GD / 2;
@@ -483,7 +489,7 @@ export function measure(root) {
   const W = bb('poolWater'), garage = bb('garage'), house = bb('house'), alf = bb('alfresco'), deck = bb('deck'), beam = bb('poolBeam'), sub = bb('deckSubgrade'), lid = bb('lid'),
     gA = bb('glassA'), gJ = bb('glassJog'), gM = bb('glassMain'), grass = bb('grass'), sur = bb('wfSurround'), rec = bb('showerRecess'), s1 = bb('stepper1'), s2 = bb('stepper2'),
     fr = bb('fenceRight'), fl = bb('fenceLeft'), frr = bb('fenceRear'), fp = bb('saunaFootprint'), bar = bb('saunaBarrel'), roof = bb('saunaRoof'), c1 = bb('cradle1'), c2 = bb('cradle2'),
-    clad = bb('cladding'), p1 = bb('post1'), p2 = bb('post2'), b1 = bb('batten1'), b2 = bb('batten2'), sb = bb('screenBed'), pad = bb('accessPad'), floor = bb('poolFloor');
+    clad = bb('cladding'), shedS = bb('shedSlab'), shed = bb('shed'), bal = bb('balcony'), p1 = bb('post1'), p2 = bb('post2'), b1 = bb('batten1'), b2 = bb('batten2'), sb = bb('screenBed'), pad = bb('accessPad'), floor = bb('poolFloor');
   const dv = verts('deck'), rearEdge = Math.max(...dv.filter((v) => v[0] < fp.x0 - 1).map((v) => v[1]));
   const lv = verts('lawn'), lawnY = Math.min(...lv.filter((v) => Math.abs(v[0] - (fp.x0 - 2000)) < 1).map((v) => v[1]));
   const finger = bb('finger3'), surD = sur.y1 - sur.y0, wfy = (sur.y0 + sur.y1) / 2;
@@ -514,6 +520,8 @@ export function measure(root) {
     'sauna.footprintW': fp.x1 - fp.x0, 'sauna.length': roof.y1 - roof.y0, 'sauna.bodyLength': bar.y1 - bar.y0, 'sauna.height': bar.z1 - deck.z1, 'sauna.barrelDia': bar.x1 - bar.x0, 'sauna.underside': bar.z0 - deck.z1,
     'cradle.width': c1.x1 - c1.x0, 'cradle.thickness': c1.y1 - c1.y0, 'cradle.centres': c2.cy - c1.cy, 'cradle.clear': c2.y0 - c1.y1, 'cradle.height': c1.z1 - deck.z1,
     'sauna.toBoundary': fr.cx - fp.x1, 'screen.setback': fr.cx - clad.x0, 'sauna.toScreen': clad.x0 - fp.x1, 'sauna.poolCornerDiag': Math.hypot(fp.x0 - W.x1, fp.y0 - W.y1),
+    'shed.slab': shedS.z1 - shedS.z0, 'shed.roofHigh': shed.z1 - shedS.z1, 'shed.roofLow': Math.min(...verts('shed').filter((v) => Math.abs(v[0] - shed.x1) < 1).map((v) => v[2]).filter((z) => z > shedS.z1 + 1)) - shedS.z1,
+    'shed.w': shedS.x1 - shedS.x0, 'shed.d': shedS.y1 - shedS.y0, 'balcony.cantilever': bal.y1 - house.y1, 'balcony.width': bal.x1 - bal.x0,
     'curve.control': ctrl - rearEdge, 'curve.saunaClearance': clr,
     'screen.height': clad.z1 - 30, 'screen.boardLength': clad.z1 - clad.z0, 'screen.clearance': clad.z0 - 30, 'screen.end': clad.y1 - alf.y1,
     'screen.postW': p1.x1 - p1.x0, 'screen.postD': p1.y1 - p1.y0, 'screen.battenH': b1.z1 - b1.z0, 'screen.battenD': b1.x1 - b1.x0, 'screen.battenSpacing': b2.z0 - b1.z0, 'screen.postSpacing': p2.cy - p1.cy,

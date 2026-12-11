@@ -237,6 +237,14 @@ details p,.nd{margin:0;padding:0 16px 12px;color:var(--grey);font-size:14px;text
 @media (hover:hover) and (pointer:fine) and (min-width:900px){#camBar{display:flex}#cam{display:none!important}}
 body.pre #cam,body.hs #cam,body.tour #cam,body.camoff #cam{opacity:0;visibility:hidden;pointer-events:none;transition:opacity .2s ease,visibility 0s .2s}
 @media (prefers-color-scheme:dark){#bar,#panel,#card,#cam{--ink:#F7F6F3;--grey:#A9A8A4}#cam{background:var(--glass);box-shadow:0 10px 28px rgba(0,0,0,.28)}}
+/* the walk stick (11 Dec part 9nav, his pick: two thumbs, no corner map). Touch screens, standing view only (body.stickon is set in app.js).
+   A quiet see-through glass circle, 120 across, bottom left, 24px in, the same height above the view words as the camera button; a 52px glass knob. No words on it. */
+#stick{position:fixed;left:calc(24px + env(safe-area-inset-left));bottom:calc(var(--bar-b) + 64px);z-index:5;width:120px;height:120px;border-radius:50%;display:none;background:rgba(247,246,243,.18);-webkit-backdrop-filter:blur(14px) saturate(1.6);backdrop-filter:blur(14px) saturate(1.6);box-shadow:0 10px 28px rgba(17,17,17,.10),inset 0 0 0 .5px rgba(255,255,255,.55);touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;transition:background-color .2s ease}
+#knob{position:absolute;left:34px;top:34px;width:52px;height:52px;border-radius:50%;background:rgba(247,246,243,.62);-webkit-backdrop-filter:blur(20px) saturate(1.8);backdrop-filter:blur(20px) saturate(1.8);box-shadow:0 6px 16px rgba(17,17,17,.16),inset 0 0 0 .5px rgba(255,255,255,.7);pointer-events:none}
+#stick.held{background:rgba(247,246,243,.28)}
+body.stickon #stick{display:block}
+body.pre #stick,body.hs #stick,body.tour #stick{display:none}
+@media (prefers-color-scheme:dark){#stick{background:rgba(28,28,27,.30);box-shadow:0 10px 28px rgba(0,0,0,.24),inset 0 0 0 .5px rgba(255,255,255,.12)}#knob{background:var(--glass);box-shadow:0 6px 16px rgba(0,0,0,.28),inset 0 0 0 .5px rgba(255,255,255,.14)}#stick.held{background:rgba(28,28,27,.42)}}
 @media (min-width:900px){
   header{z-index:6}
   #menu{margin-right:20px}
@@ -245,7 +253,7 @@ body.pre #cam,body.hs #cam,body.tour #cam,body.camoff #cam{opacity:0;visibility:
 }
 @media print{
   body,html{overflow:visible;height:auto;background:#fff;color:#111}
-  #stage,#bar,#panel,#card,header,#toast,#fade,#cam{display:none!important}
+  #stage,#bar,#panel,#card,header,#toast,#fade,#cam,#stick{display:none!important}
   #print{display:block;padding:24px;font-size:11px}
   #print .pn{display:flex;align-items:center;gap:8px;font-size:17px;font-weight:500;letter-spacing:-0.03em;word-spacing:.1em;line-height:1;margin:0 0 16px}#print .pn img{width:18px;height:18px;display:block}
   #print h1{font-size:20px;font-weight:500;margin:0 0 4px}#print h2{font-size:14px;font-weight:500;margin:24px 0 8px}
@@ -270,6 +278,6 @@ body.pre #cam,body.hs #cam,body.tour #cam,body.camoff #cam{opacity:0;visibility:
 <div id="tour" role="dialog" aria-modal="false" aria-labelledby="tour-h"><p class="tn" id="tour-n" aria-live="polite"></p><div class="tx"><p class="th" id="tour-h" role="heading" aria-level="2"></p><p class="tt" id="tour-b"></p></div><div class="dots" id="tour-dots" aria-hidden="true"></div><div class="tr"><button class="back" data-t="tour-back">Back</button><button class="next" data-t="tour-next">Next</button></div><button class="skip" data-t="tour-skip">Skip</button></div>
 <div id="print"></div>
 <pre id="check-out" hidden></pre>
-<script type="module" src="app.js?v=2026-12-10a"></script>
+<script type="module" src="app.js?v=2026-12-11a"></script>
 </body>
 </html>

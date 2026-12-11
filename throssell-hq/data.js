@@ -42,6 +42,7 @@ export const PLACEHOLDER = {
   fenceH: 1200, glassT: 12, fingerW: 50, fingerT: 16, fingerGap: 90, fingerBarrelGap: 50,
   boundaryFenceT: 40, privacyFenceH: 1800,
   garageDepth: 7070, houseDepth: 25200, recessDepth: 240,   // garage wing 7,070 and shower recess 240 deep from Dad's ground floor plan (8 Dec 2026); house depth still scaled from an aerial picture
+  kitchenWin0: 1215, kitchenWin1: 4390, upperFrontBack: 3600, balconyOut: 1400, balconyRoofOver: 250, upperDoor0: 1541, upperDoor1: 4390, alfrescoRoofOut: 1200, pumpW: 1550, pumpD: 1610,   // PART 10 (11 Dec 2026): kitchen window 3,175 to the corner post (ground plan, written); upper floor plan: balcony 1,400 cantilever, roof over it, sliding doors about 3,600 back (hand-marked), door/window 2,849 from 1,541; alfresco roof 1,200 past the portal (ground plan, handwritten); pump area 1,550 × 1,610 (ground plan, handwritten)
   kitchenX: 4640, alfrescoX1: 11900, alfrescoRidgeX: 7950, alfrescoDepth: 5160, bifoldX0: 5060, bifoldX1: 10830,   // ground floor plan: kitchen 4,640 from the garage wall, alfresco 7,260 wide, ridge 3,950 from its far end, 5,160 deep to the 7-leaf 5,770 bifold doors (420 in from the kitchen corner)
   claddingT: 25, rightBedW: 1000, bedCornerR: 800,
   bowlH: 450, doorRecess: 300, hardstandRear: 20000,
@@ -213,14 +214,14 @@ export const REGISTER = [
   ['Plastic beyond interface', 'Approx. 200', 'Reported', { nd: 'Underground. Not drawn.' }],
   ['Heat pump output', '33 kW', 'Product information', { nd: 'A rating, not a size.' }],
   ['Heat pump weight', 'Approx. 154 kg', 'Product information', { nd: 'A weight, not a size.' }],
-  ['Heat pump depth', '514', 'Product information', { q: 'q-services', nd: 'The pool equipment shed and heat pump are not drawn: the brief gives no position for them.' }],
-  ['Shed slab thickness', '100', 'Reported', { nd: 'Part of the pool equipment shed, which is not drawn (no position given).' }],
+  ['Heat pump depth', '514', 'Product information', { q: 'q-services', nd: 'The heat pump is not drawn: no platform design yet. The shed is drawn at the plan\'s pump area.' }],
+  ['Shed slab thickness', '100', 'Reported', { m: ['shed.slab'] }],
   ['Shed slab reinforcement', 'SL72', 'Reported', { nd: 'A steel mesh grade, not a size.' }],
-  ['Shed roof high side', 'Approx. 1,500', 'Reported', { nd: 'Part of the pool equipment shed, which is not drawn (no position given).' }],
-  ['Shed roof low side', 'Approx. 1,200', 'Reported', { nd: 'Part of the pool equipment shed, which is not drawn (no position given).' }],
-  ['Proposed heat pump posts', '100 × 100 SHS', 'Engineering required', { nd: 'Part of the heat pump platform, which is not drawn (no position given).' }],
-  ['Proposed post wall clearance', 'Approx. 15', 'Preliminary', { nd: 'Part of the heat pump platform, which is not drawn (no position given).' }],
-  ['Earlier heat pump wall separation', 'Approx. 100', 'Preliminary', { nd: 'Part of the heat pump platform, which is not drawn (no position given).' }],
+  ['Shed roof high side', 'Approx. 1,500', 'Reported', { m: ['shed.roofHigh'] }],
+  ['Shed roof low side', 'Approx. 1,200', 'Reported', { m: ['shed.roofLow'] }],
+  ['Proposed heat pump posts', '100 × 100 SHS', 'Engineering required', { nd: 'Part of the heat pump platform, which is not designed yet, so it is not drawn.' }],
+  ['Proposed post wall clearance', 'Approx. 15', 'Preliminary', { nd: 'Part of the heat pump platform, which is not designed yet, so it is not drawn.' }],
+  ['Earlier heat pump wall separation', 'Approx. 100', 'Preliminary', { nd: 'Part of the heat pump platform, which is not designed yet, so it is not drawn.' }],
 ].map(([item, brief, qual, x]) => ({ item, brief, qual, ...x }));
 
 // Numbers the model had to choose because the brief has none. All flagged as placeholders.
@@ -240,6 +241,10 @@ export const MODEL_ONLY = [
   ['Kitchen width to the alfresco', '4,640', 'From the plan', 'Garage wall to the corner where the alfresco starts.'],
   ['Alfresco width and depth', '7,260 × 5,160', 'From the plan', 'Open at the yard end. The 7-leaf bifold doors (5,770 wide) are at the back.'],
   ['House height', '4,500', 'Placeholder', 'Only the alfresco roof height is given, so the whole block stops there.'],
+  ['Balcony', '4,640 wide, 1,400 past the kitchen wall', 'From the plan', 'Upper floor plan. Roof over it. Sliding doors about 3,600 behind the kitchen wall are hand-marked, so they are a picture reading (±150).'],
+  ['Kitchen window', '1,215 to 4,390 from the garage wall', 'From the plan', 'Written 3,175 wide on the ground floor plan, ending at the corner post.'],
+  ['Alfresco roof edge', '1,200 past the tile edge', 'From the plan', 'Handwritten on the ground floor plan.'],
+  ['Pool equipment shed', '1,550 × 1,610, against the alfresco wall', 'From the plan', 'Hand-marked "pump area" on the ground floor plan. Heights from the brief.'],
   ['Shower recess depth', '240', 'From the plan', 'Not in the brief. 240 on the ground floor plan.'],
   ['Screen start', 'At the alfresco edge', 'Placeholder', 'The brief gives the end but not the start.'],
   ['Cladding thickness', '25', 'Placeholder', 'Not in the brief.'],
@@ -254,9 +259,9 @@ export const MODEL_ONLY = [
 // ---------------------------------------------------------------------------
 // Questions for Damian. Plain words. Both numbers where two disagree.
 // ---------------------------------------------------------------------------
-export const QUESTIONS = [
+export const ALL_QUESTIONS = [
   { id: 'q-deckwidth', t: 'How far is it from the pool edge to the right-hand boundary fence?',
-    d: 'The brief does not say how wide the long-side deck is. The model uses 3,559 from the pool edge to the deck edge, then 900 to the old fence (4,459 in all). That comes from your note of about 2,600 between a pool corner and a sauna corner, read as a diagonal. The older 67 m² deck area gives almost the same answer (3,564). One tape measurement from the pool\'s inside edge to the old boundary fence settles it. This also sets where the 26,720 yard width sits.' },
+    d: 'The brief does not say how wide the long-side deck is. The model uses 3,559 from the pool edge to the deck edge, then 900 to the old fence (4,459 in all). That comes from your note of about 2,600 between a pool corner and a sauna corner, read as a diagonal. The older 67 m² deck area gives almost the same answer (3,564). One tape measurement from the pool\'s inside edge to the old boundary fence settles it. This also sets where the 26,720 yard width sits. Your house plan adds up to 14,225 from the garage wall; the model uses 14,509.' },
   { id: 'q-poollength', t: 'Is the pool 10,959 or 10,976 long inside?',
     d: 'The shell length is reported as 10,959. The two alfresco measurements (3,360 to the deep end, 14,336 to the shallow end) are 10,976 apart. That is 17 different. The model draws the pool from 3,360 to 14,336, because the rear deck numbers are measured from 14,336.' },
   { id: 'q-datum', t: 'Which way does the house wall sit from the alfresco tile edge, and by how much?',
@@ -290,16 +295,31 @@ export const QUESTIONS = [
   { id: 'q-deckstart', t: 'Where does the long-side deck start at the house end?',
     d: 'The model starts it level with the deep end of the pool (3,360 from the alfresco), with travertine between there and the alfresco. That matches the old 67m² deck area. The brief does not say.' },
   { id: 'q-buildings', t: 'Which house sizes are still missing?',
-    d: 'The ground floor plan now gives the garage and granny flat width (7,070), the shower recess (970 wide, 240 deep), the kitchen width (4,640), the alfresco (7,260 wide, 5,160 deep, open at the yard end) and the granny flat windows. Still drawn from your photos, by eye: heights, roofs, the upper storey and balcony, the street side, and the house depth. The plan shows no door in the kitchen wall; the model keeps the one in your photos. It also calls the garage two-storey, which does not match a 3,035 wall. The kitchen view stands on the water feature line (2,300 from the garage) because the window position is not given.' },
+    d: 'The ground floor plan now gives the garage and granny flat width (7,070), the shower recess (970 wide, 240 deep), the kitchen width (4,640), the alfresco (7,260 wide, 5,160 deep, open at the yard end) and the granny flat windows. The upper floor plan now gives the balcony (4,640 wide, 1,400 past the kitchen wall, roof over it). Still drawn from your photos, by eye: heights, roof pitches, the street side, and the house depth. Neither plan shows a door in the kitchen wall; the model keeps the one in your photos. The ground floor plan marks a new door opening in the garage wall instead, about 4.5 to 5 m from the kitchen wall. Which door do you use to get from the house to the pool? It also calls the garage two-storey, which does not match a 3,035 wall. The kitchen view stands on the water feature line (2,300 from the garage) because the window position is not given.' },
   { id: 'q-curves', t: 'What shape are the garden curves?',
     d: 'The brief gives two points near the sauna (300 clear of its rear-left corner, and a point about 1,800 past the deck edge) and says the other curves have no set radius. The model draws smooth curves through those points. The 1,800 point is placed on the sauna\'s centre line. The right-hand bed past the sauna is drawn 1,000 wide; the brief says that width is undecided.' },
   { id: 'q-access', t: 'Where exactly is the 1,100 × 1,100 pad for the granny flat gate, and where is the hardstand?',
     d: 'The brief gives the pad size and the 3,650 dividing line but not the pad\'s position. The model puts it just left of the privacy fence line, between the dividing line and the end of the screening bed, with the hardstand as a grey block further left. This is a best reading of the mock-up notes, not a measured position.' },
   { id: 'q-services', t: 'Where are the pool equipment shed, heat pump and soakwells?',
-    d: 'The brief gives sizes for these but no positions, so they are not drawn.' },
+    d: 'The ground floor plan marks a pump area of 1,550 × 1,610 beside the right-hand boundary, against the alfresco wall. The model draws the shed there, with the brief\'s 1,500 and 1,200 roof heights. Is that where the shed is? The heat pump platform and the soakwells still have no position, so they are not drawn.' },
+  { id: 'q-housedoor', t: 'Which door do you use to go from the house out to the pool area?',
+    d: 'Neither house plan shows a door in the kitchen wall. The model draws one next to the kitchen window, from the photos. The plan does show a new door in the garage wall, about 4.5 to 5 m from the kitchen.' },
+  { id: 'q-glasscorner', t: 'Does the glass pool fence run straight into the kitchen corner of the house?',
+    d: 'The kitchen corner is 4,640 from the garage wall and the glass line is 4,650, so they nearly meet. The model starts the fence at 5,550 and steps it 900.' },
+  { id: 'q-balcony', t: 'How deep is the covered balcony upstairs, from the sliding doors out to the glass rail?',
+    d: 'The hand-marked doors on the upper floor plan put it at about 5,000 (3,600 inside plus the 1,400 overhang). The printed plan said 7,220, measured from the balustrade. The model uses 5,000.' },
+  { id: 'q-opening', t: 'On the plan, is the 2.85m "door / window" the upstairs sliding doors, or the kitchen window downstairs?',
+    d: 'The upper floor plan gives a 2,849 door / window starting 1,541 in. The ground floor plan gives the kitchen window as 3,175 wide (1,215 to 4,390). The model reads the 2,849 as the upstairs sliding doors.' },
+  { id: 'q-skylights', t: 'Are there skylights in the alfresco roof, or only the three over the family room?',
+    d: 'The plans show three skylights over the family room and none over the alfresco. The model draws none in the alfresco roof.' },
   { id: 'q-planting', t: 'Planting is shown as plain shapes only.',
     d: 'There is no approved planting schedule (brief 25.10). The model shows simple shapes at the heights discussed: slim columns to about 2,450 by the garage wall, 400 to 800 in the rear pool bed, 1,800 to 2,500 in the screening bed. Numbers and positions are not decided. Turn them off under Layers.' },
 ];
+
+// Answered by Dad (from his weekly list). Add { id, date, answer } here when a question is answered and the model
+// is changed to match; it then leaves the page by itself, so only open questions show. Also remove its q: from REGISTER rows.
+export const ANSWERED = [];
+export const QUESTIONS = ALL_QUESTIONS.filter((q) => !ANSWERED.some((a) => a.id === q.id));
 
 export const CHATGPT_PROMPT = 'Make this photorealistic. Do not move, resize, add or remove anything. Keep every edge, proportion and position exactly as shown. Only add realistic materials, lighting, planting texture and sky.';
 

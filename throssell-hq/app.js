@@ -2,9 +2,9 @@
 // The ?v= on app.js (in index.html), model.js and data.js must be the same everywhere and change with every edit: phones keep old copies of these files otherwise.
 import * as THREE from 'three';
 import { OrbitControls } from './vendor/OrbitControls.js';
-import { NAME, DEFAULTS, OPTIONS, REGISTER, MODEL_ONLY, QUESTIONS, CHATGPT_PROMPT, CARDS, fmt } from './data.js?v=2026-12-10a';
-import { build, setLook, views, measure, materials } from './model.js?v=2026-12-10a';
-import { Crowd } from './people.js?v=2026-12-10a';
+import { NAME, DEFAULTS, OPTIONS, REGISTER, MODEL_ONLY, QUESTIONS, CHATGPT_PROMPT, CARDS, fmt } from './data.js?v=2026-12-11a';
+import { build, setLook, views, measure, materials } from './model.js?v=2026-12-11a';
+import { Crowd } from './people.js?v=2026-12-11a';
 
 const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
 const M = 0.001, V = (x, y, z) => new THREE.Vector3(x * M, z * M, -y * M);
@@ -115,7 +115,7 @@ function layout() { if (st.mode === 'walk') applyLens(); fitCard(); fitPanel(); 
 function setMode(m) { st.mode = m; backdrop(); camera = m === 'plan' ? ortho : persp; orbit.enabled = m === 'orbit'; planCtl.enabled = m === 'plan'; applyLens(); }
 function walkCam() { persp.rotation.set(0, 0, 0); persp.rotation.order = 'YXZ'; persp.rotation.y = st.yaw; persp.rotation.x = st.pitch; }
 function standAt(x, y, zSurface, look) {
-  setMode('walk'); st.pos = [x, y, zSurface]; wk.g = null; wk.v = [0, 0]; wk.glide = null; persp.position.copy(V(x, y, zSurface + st.eye));
+  setMode('walk'); st.pos = [x, y, zSurface]; wk.g = null; wk.wz = null; wk.v = [0, 0]; wk.glide = null; persp.position.copy(V(x, y, zSurface + st.eye));
   if (look) { const d = V(look[0], look[1], look[2]).sub(persp.position); st.yaw = Math.atan2(-d.x, -d.z); st.pitch = Math.atan2(d.y, Math.hypot(d.x, d.z)); }
   walkCam(); markView();
 }
@@ -198,10 +198,52 @@ function tapeTap(h, cx, cy) {      // with a screen position the point jumps to 
 }
 function tapeAt(cx, cy) { const h = pick(cx, cy); if (h) tapeTap(h, cx, cy); return h; }
 let down = null;
-canvas.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY, t: performance.now(), id: e.pointerId, moved: false, n: (down && performance.now() - down.t < 300 ? 2 : 1) }; if (st.mode === 'walk') canvas.setPointerCapture(e.pointerId); });
-canvas.addEventListener('pointermove', (e) => { if (!down || e.pointerId !== down.id) return; const dx = e.clientX - down.x, dy = e.clientY - down.y; if (!down.moved && Math.hypot(dx, dy) > 6) down.moved = true;
-  if (st.mode === 'walk' && down.moved && e.buttons) { const k = (persp.fov * Math.PI / 180) / stage.clientHeight; st.yaw += e.movementX * k; st.pitch = Math.max(-1.3, Math.min(1.3, st.pitch + e.movementY * k)); walkCam(); } });
-canvas.addEventListener('pointerup', (e) => { if (!down || e.pointerId !== down.id) return; const tap = !down.moved && performance.now() - down.t < 500 && down.n === 1; down = null; if (!tap) return;
+// 11 Dec part 10drag, part 10map: touch in the standing view. One finger grabs the ground like a map: the spot under your finger stays under it, so slide down = you move forward,
+// slide left = you move right; the finger stops and you stop; lift after a quick flick and you coast to a stop. Two fingers twist like rotating Google Maps: the world turns with your fingers
+// (clockwise = you turn left), and slide up or down together to look up or down. A computer keeps the mouse look and the keys. The walk stick is switched off (STICK_ON below).
+const DR = { R: 70, DEAD: 8, TWIST: 1, FAR: 25000, PX: 15, JUMP: 2500, FLICK: 90, VMAX: 5000 };      // R, DEAD: the old push (unused); TWIST: turn per radian of twist; FAR: past this the ground is too near the horizon to grab, so PX mm per pixel is used; JUMP: most one finger move can carry you; FLICK: ms of finger history read on lift; VMAX: fastest coast mm/s
+const drRay = new THREE.Raycaster(), drPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), drHit = new THREE.Vector3();
+function drGround(cx, cy) {      // the spot on the ground (your own floor level) under a screen point, mm, or null near or above the horizon
+  const r = canvas.getBoundingClientRect(), z = wk.wz != null ? wk.wz : st.pos[2]; persp.updateMatrixWorld(); drRay.setFromCamera(new THREE.Vector2((cx - r.left) / r.width * 2 - 1, -((cy - r.top) / r.height) * 2 + 1), persp); drPlane.constant = -z * M;
+  if (!drRay.ray.intersectPlane(drPlane, drHit)) return null; const g = [drHit.x / M, -drHit.z / M]; return Math.hypot(g[0] - st.pos[0], g[1] - st.pos[1]) > DR.FAR ? null : g; }
+function drMove(px, py, x, y) {      // the finger went from (px, py) to (x, y): move so the ground under it stays under it
+  const a = drGround(px, py), b = drGround(x, y); let mx, my;
+  if (a && b) { mx = a[0] - b[0]; my = a[1] - b[1]; } else { const f = -(y - py) * -DR.PX, sd = -(x - px) * DR.PX; mx = -Math.sin(st.yaw) * f + Math.cos(st.yaw) * sd; my = Math.cos(st.yaw) * f + Math.sin(st.yaw) * sd; }      // near the horizon: a fixed scale, the same directions
+  const d = Math.hypot(mx, my); if (d > DR.JUMP) { mx *= DR.JUMP / d; my *= DR.JUMP / d; } if (st.pos[2] == null || wk.g == null) wk.g = st.pos[2];
+  for (let k = Math.max(1, Math.ceil(Math.hypot(mx, my) / 200)), i = 0; i < k; i++) wkFree(mx / k, my / k);
+  persp.position.copy(V(st.pos[0], st.pos[1], st.pos[2] + st.eye)); persp.updateMatrixWorld(); return [mx, my]; }
+const tp = new Map(), dr = { id: null, ax: 0, ay: 0, f: 0, s: 0, two: null, hist: [] };      // tp: the fingers on the picture; dr: the walking finger's centre and push, and the two-finger dial
+const drTouch = (e) => e.pointerType === 'touch' && st.mode === 'walk';
+function drTwo() { const [a, b] = [...tp.values()]; return { ang: Math.atan2(b.y - a.y, b.x - a.x), my: (a.y + b.y) / 2 }; }
+function drStop() { dr.id = null; dr.f = 0; dr.s = 0; dr.two = null; dr.hist = []; }
+function drClear() { tp.clear(); drStop(); }
+canvas.addEventListener('pointerdown', (e) => { if (drTouch(e)) { touchSeen(); if (e.isPrimary) tp.clear(); if (tp.size >= 2) return;      /* part 11: a new first finger clears any finger whose lift was lost */ tp.set(e.pointerId, { x: e.clientX, y: e.clientY }); try { canvas.setPointerCapture(e.pointerId); } catch (_) { }
+    if (tp.size === 1) { down = { x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, t: performance.now(), id: e.pointerId, moved: false, multi: false, n: 1 }; dr.id = e.pointerId; dr.ax = e.clientX; dr.ay = e.clientY; dr.f = 0; dr.s = 0; dr.two = null; dr.hist = []; wk.v = [0, 0]; wk.coast = false; }      // a finger down catches you, like a hand on a sliding map
+    else { if (down) down.multi = true; dr.id = null; dr.f = 0; dr.s = 0; dr.hist = []; dr.two = drTwo(); }      // a second finger: never a tap, the walk stops, the dial starts
+    return; }
+  if (e.pointerType === 'touch') touchSeen(); down = { x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, t: performance.now(), id: e.pointerId, moved: false, stk: sk.id !== null, n: (down && performance.now() - down.t < 300 ? 2 : 1) };      /* part 10: stk = the left thumb is on the stick, so this finger may look but never tap */ if (st.mode === 'walk') canvas.setPointerCapture(e.pointerId); });
+canvas.addEventListener('pointermove', (e) => { if (tp.has(e.pointerId)) { const q = tp.get(e.pointerId); q.x = e.clientX; q.y = e.clientY;
+    if (tp.size >= 2) { const n = drTwo(); if (dr.two) { let da = n.ang - dr.two.ang; if (da > Math.PI) da -= 2 * Math.PI; if (da < -Math.PI) da += 2 * Math.PI; const k = (persp.fov * Math.PI / 180) / stage.clientHeight;
+        st.yaw += da * DR.TWIST; st.pitch = Math.max(-1.3, Math.min(1.3, st.pitch + (n.my - dr.two.my) * k)); walkCam(); } dr.two = n; return; }
+    if (e.pointerId !== dr.id) return; const now = performance.now();
+    if (down && !down.moved && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6) { down.moved = true; wk.glide = null; hideCard(); dr.ax = down.x; dr.ay = down.y; }      // the first 6px count from where the finger landed
+    if (down && !down.moved) return; wk.v = [0, 0]; wk.coast = false; const mv = drMove(dr.ax, dr.ay, e.clientX, e.clientY); dr.ax = e.clientX; dr.ay = e.clientY;
+    dr.hist.push([now, mv[0], mv[1]]); while (dr.hist.length && now - dr.hist[0][0] > DR.FLICK) dr.hist.shift(); if (st.view) { st.view = ''; markView(); } return; }
+    if (false) { let dx = 0, dy = 0, d = 0;      // part 10map: the old joystick push, kept switched off
+    if (d > DR.R) { dr.ax = e.clientX - dx / d * DR.R; dr.ay = e.clientY - dy / d * DR.R; dx = dx / d * DR.R; dy = dy / d * DR.R; d = DR.R; }      // the centre follows a long slide, so turning the finger back answers at once
+    const m = d <= DR.DEAD ? 0 : (d - DR.DEAD) / (DR.R - DR.DEAD); dr.f = d > 0 ? -dy / d * m : 0; dr.s = d > 0 ? dx / d * m : 0; return; }
+  if (!down || e.pointerId !== down.id) return; const dx = e.clientX - down.x, dy = e.clientY - down.y; if (!down.moved && Math.hypot(dx, dy) > 6) down.moved = true;
+  const mx = e.clientX - down.lx, my = e.clientY - down.ly; down.lx = e.clientX; down.ly = e.clientY;      // 11 Dec part 9nav: the turn comes from the finger's own last spot, not movementX (missing for touch in some browsers); one look finger, the stick has its own
+  if (st.mode === 'walk' && down.moved && e.buttons) { const k = (persp.fov * Math.PI / 180) / stage.clientHeight; st.yaw += mx * k; st.pitch = Math.max(-1.3, Math.min(1.3, st.pitch + my * k)); walkCam(); } });
+function drUp(e) { if (!tp.has(e.pointerId)) return false; tp.delete(e.pointerId);
+  if (tp.size === 1) { const [id, q] = [...tp.entries()][0]; dr.two = null; dr.id = id; dr.ax = q.x; dr.ay = q.y; dr.f = 0; dr.s = 0; dr.hist = []; if (down) down.moved = true; return true; }      // back to one finger: it walks again from where it is now, no lurch
+  if (e.pointerId === dr.id) { const now = performance.now(), hs = dr.hist.filter((q) => now - q[0] <= DR.FLICK);      // a flick: the finger was still moving when it lifted, so you coast on at its speed and ease to a stop
+    if (e.type === 'pointerup' && hs.length >= 2 && now - hs[hs.length - 1][0] < 40) { const span = Math.max(16, now - hs[0][0] + 16), vx = hs.reduce((t, q) => t + q[1], 0) / span * 1000, vy = hs.reduce((t, q) => t + q[2], 0) / span * 1000, v = Math.hypot(vx, vy), c = v > DR.VMAX ? DR.VMAX / v : 1; if (v > 150) { wk.v = [vx * c, vy * c]; wk.coast = true; wk.glide = null; } }
+    drStop(); } if (tp.size) return true;
+  const tap = e.type === 'pointerup' && !!down && down.id === e.pointerId && !down.moved && !down.multi && performance.now() - down.t < 500; down = null; if (tap) tapAt(e.clientX, e.clientY); return true; }      // a tap only when one finger went down and came up without moving
+canvas.addEventListener('pointercancel', drUp); canvas.addEventListener('lostpointercapture', (e) => { if (tp.has(e.pointerId)) drUp(e); });
+canvas.addEventListener('gesturestart', (e) => e.preventDefault());      // iPhone Safari: two fingers never zoom the page
+canvas.addEventListener('pointerup', (e) => { if (drUp(e)) return; if (!down || e.pointerId !== down.id) return; const tap = !down.moved && !down.stk && sk.id === null && performance.now() - down.t < 500 && down.n === 1; down = null; if (!tap) return;
   tapAt(e.clientX, e.clientY); });
 function tapAt(x, y) {          // one tap on the picture. With the panel open it only shuts the panel.
   if (!$('#panel').hidden) { closePanel(); return; }
@@ -436,7 +478,7 @@ function schedule() {
     if (r.nd) how = 'Not drawn. ' + r.nd;
     else if (r.m && r.opt) how = 'Drawn when the option is switched: ' + Object.entries(r.opt).map(([k, v]) => `${OPTIONS.find((o) => o.key === k).label} = ${typeof v === 'number' ? fmt(v) : v}`).join(', ');
     else if (r.m) { model = r.m.filter((k) => !k.includes('@')).map((k) => fmt(m[k])).join(' × '); how = 'Drawn'; }
-    if (r.q) { const q = QUESTIONS.find((x) => x.id === r.q); how += (how ? '. ' : '') + 'See question: ' + q.t; }
+    if (r.q) { const q = QUESTIONS.find((x) => x.id === r.q); if (q) how += (how ? '. ' : '') + 'See question: ' + q.t; }      // part 11: an answered question has left the list
     rows.push([r.item, r.brief, r.qual, model, how]);
   }
   return { rows, extra: MODEL_ONLY.map((r) => [r.item, r.value, r.status, r.note]) };
@@ -581,8 +623,9 @@ function ui() {
 // Tap the ground and you glide there at walking pace (always on, 8 Dec part 6d, copied from show/walk-v1). Keys W/S or up/down walk, left/right turn, A/D step sideways. Drag the picture to look.
 // Collision: raycasts against the model's own meshes. Knee and chest rays across the body's width stop walls, fences, glass and screens;
 // a ray down just ahead finds the ground (steps follow it), and refuses water, a drop or a step too tall.
-const WK = { SPEED: 1400, R: 250, STEP_UP: 320, DROP: 450, TURN: 1.1 };      // mm/s, body radius mm, tallest step up, deepest step down, rad/s at full push
-const wk = { v: [0, 0], turn: 0, keys: new Set(), glide: null, last: 0, g: null, mode: '', hinted: false, stuck: 0, moved: false, log: [] };
+const WK = { SPEED: 1400, R: 250, STEP_UP: 320, DROP: 450, TURN: 1.1, BLOCK: false, HEAD: 350, RISE: 1400 };      // mm/s, body radius mm, tallest step up, deepest step down, rad/s at full push
+// 11 Dec part 10drag: BLOCK false = nothing stops you (walls, fences, glass, the pool edge); the old blocking code below is kept, switched off. HEAD: in the pool your eyes are this far above the water. RISE: fastest the eye height moves, mm/s, so stepping in and out of the pool is a smooth sink and rise.
+const wk = { coast: false, wz: null, v: [0, 0], turn: 0, keys: new Set(), glide: null, last: 0, g: null, mode: '', hinted: false, stuck: 0, moved: false, log: [] };
 let wkCol = null, wkColRoot = null;
 function wkColliders() {
   if (wkColRoot !== root) { wkColRoot = root; wkCol = []; root.traverse((o) => { if (o.isMesh && o.name && !/^(plant|bush|saunaFootprint)$/.test(o.name)) wkCol.push(o); }); }
@@ -613,6 +656,12 @@ function wkTry(dx, dy) {          // one step; true if it was taken
   for (const g of [ahead, under]) if (!g || g.water || g.z > z + WK.STEP_UP || g.z < z - WK.DROP) return false;
   st.pos[0] = nx; st.pos[1] = ny; wk.g = under.z; return true;
 }
+function wkWater(x, y) {      // the pool's water surface under (x, y), mm, or null when you are not over the pool
+  const w = root.getObjectByName('poolWater'); if (!w) return null; wkRay.set(V(x, y, 50000), new THREE.Vector3(0, -1, 0)); wkRay.near = 0; wkRay.far = 100; const h = wkRay.intersectObject(w, false)[0]; return h ? h.point.y / M : null; }
+function wkFree(dx, dy) {      // part 10drag: one step with nothing in the way. The feet follow the ground; over the pool you stand in the water with your head out.
+  const nx = st.pos[0] + dx, ny = st.pos[1] + dy; st.pos[0] = nx; st.pos[1] = ny; const wz = wkWater(nx, ny);
+  if (wz != null) { wk.wz = wz; wk.g = wz + WK.HEAD - st.eye; return true; }
+  const g = wkGround(nx, ny, wk.wz != null ? wk.wz : wk.g); wk.wz = null; if (g) wk.g = g.z; return true; }      // out of the water the ground is found from the water line, so the deck is found again
 function wkMove(dx, dy) { if (wkTry(dx, dy)) return true; if (Math.abs(dx) > 0.01 && wkTry(dx, 0)) return true; if (Math.abs(dy) > 0.01 && wkTry(0, dy)) return true; return false; }      // blocked: slide along the wall
 const wkTyping = () => /^(INPUT|SELECT|TEXTAREA)$/.test((document.activeElement || {}).tagName || '');
 addEventListener('keydown', (e) => { if (wkTyping() || e.metaKey || e.ctrlKey || e.altKey) return; const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
@@ -634,41 +683,71 @@ canvas.addEventListener('pointermove', (e) => {      // computer, glide: the rin
   const h = wkFloorHit(e.clientX, e.clientY); if (!h) { wkRing.visible = false; return; } wkRing.position.set(h.point.x, h.point.y + 0.012, h.point.z); wkRing.material.opacity = 0.55; wkRing.visible = true; });
 canvas.addEventListener('pointerleave', () => { if (!wk.glide) wkRing.visible = false; });
 function wkHint() {      // once only, the first time you stand: waits while the how-it-works cards are up
-  const LSg = (v) => { try { return v === undefined ? localStorage.getItem('glide-hint') : localStorage.setItem('glide-hint', v); } catch (e) { return null; } };
+  const LSg = (v) => { try { return v === undefined ? localStorage.getItem('walk-hint-3') : localStorage.setItem('walk-hint-3', v); } catch (e) { return null; } };
   if (LSg() || qs.get('check') || qs.get('shot')) return;
   if (st.mode !== 'walk') return; if (document.body.classList.contains('tour') || document.body.classList.contains('pre') || document.body.classList.contains('hs')) { setTimeout(wkHint, 1500); return; }
   LSg('1'); const touch = matchMedia('(pointer: coarse)').matches;
-  toast(touch ? 'Tap the ground to walk there. Drag to look around.' : 'Click the ground to walk there, or use the arrow keys. Drag to look around.', 4200);
+  toast(touch ? 'Drag to move. Twist two fingers to turn.' : 'Click the ground to walk there, or use the arrow keys. Drag to look around.', 4200);
 }
+// ---------- the walk stick (11 Dec part 9nav, his pick: two thumbs, no corner map) ----------
+// Phones and tablets, standing view only: a see-through glass circle bottom left. The left thumb pushes the knob: up walks forward the way you face, sideways steps sideways,
+// the further the push the faster (full push = walking pace), let go and you stop. The right thumb drags anywhere else on the picture to look, at the same time.
+// The stick is its own element, so the picture's look drag and tap-to-glide never see its finger. A computer keeps the keys and the click-to-glide.
+const STICK_ON = false;      // 11 Dec part 10drag: the stick is replaced by the one-finger drag; its code stays, switched off
+const SK = { R: 34, DEAD: 0.12 };      // how far the knob travels from the centre (px), and the still zone in the middle (share of a full push)
+const sk = { id: null, cx: 0, cy: 0, f: 0, s: 0 };
+let touchUI = matchMedia('(pointer: coarse)').matches;
+function touchSeen() { if (!touchUI) { touchUI = true; stickSync(); } }      // a touch on a computer with a touch screen brings the stick too
+{ const mq = matchMedia('(pointer: coarse)'); if (mq.addEventListener) mq.addEventListener('change', () => { touchUI = mq.matches || touchUI; stickSync(); }); }
+const stickEl = document.createElement('div'); stickEl.id = 'stick'; stickEl.dataset.t = 'stick'; stickEl.setAttribute('aria-hidden', 'true'); stickEl.innerHTML = '<div id="knob"></div>'; document.body.appendChild(stickEl);
+const knobEl = stickEl.firstChild;
+function stickSet(dx, dy) {      // finger offset from the centre (px) -> knob place and the walk push
+  const d = Math.hypot(dx, dy), c = d > SK.R ? SK.R / d : 1, kx = dx * c, ky = dy * c; knobEl.style.transform = `translate(${kx}px,${ky}px)`;
+  const m = Math.min(1, d / SK.R), e = m < SK.DEAD ? 0 : (m - SK.DEAD) / (1 - SK.DEAD), a = d > 1e-6 ? e / d : 0;      // the push grows from 0 at the edge of the still zone to 1 at the rim
+  sk.f = -dy * a; sk.s = dx * a; }
+function stickEnd() { sk.id = null; sk.f = 0; sk.s = 0; knobEl.style.transform = ''; stickEl.classList.remove('held'); }
+stickEl.addEventListener('pointerdown', (e) => { if (sk.id !== null || !document.body.classList.contains('stickon')) return; e.preventDefault(); if (e.pointerType === 'touch') touchSeen();
+  const r = stickEl.getBoundingClientRect(); sk.id = e.pointerId; sk.cx = r.left + r.width / 2; sk.cy = r.top + r.height / 2; try { stickEl.setPointerCapture(e.pointerId); } catch (_) { }
+  stickEl.classList.add('held'); wk.glide = null; hideCard(); stickSet(e.clientX - sk.cx, e.clientY - sk.cy); });
+stickEl.addEventListener('pointermove', (e) => { if (e.pointerId !== sk.id) return; e.preventDefault(); stickSet(e.clientX - sk.cx, e.clientY - sk.cy); });
+for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) stickEl.addEventListener(t, (e) => { if (e.pointerId === sk.id) stickEnd(); });
+stickEl.addEventListener('contextmenu', (e) => e.preventDefault());
+function stickSync() {      // shown: touch, standing, no Menu panel or card open (the opening, the save-it sheet and the cards hide it by their body class)
+  const on = STICK_ON && touchUI && st.mode === 'walk' && !!st.pos && $('#panel').hidden && $('#card').hidden;
+  if (document.body.classList.contains('stickon') !== on) document.body.classList.toggle('stickon', on);
+  if (!on && sk.id !== null) stickEnd(); }
 function walkStep() {
   const now = performance.now(), dt = Math.min(0.25, wk.last ? (now - wk.last) / 1000 : 0); wk.last = now;
   const walking = st.mode === 'walk' && st.pos;
-  if (st.mode !== wk.mode) { if (st.mode === 'walk') { wk.g = null; wk.v = [0, 0]; wk.turn = 0; wk.glide = null; if (!wk.hinted) { wk.hinted = true; setTimeout(wkHint, 300); } } else { wk.glide = null; wkRing.visible = false; } wk.mode = st.mode; }
+  stickSync();
+  if (st.mode !== wk.mode) { if (st.mode === 'walk') { wk.g = null; wk.wz = null; wk.v = [0, 0]; wk.turn = 0; wk.glide = null; if (!wk.hinted) { wk.hinted = true; setTimeout(wkHint, 300); } } else { wk.glide = null; wkRing.visible = false; drClear(); } wk.mode = st.mode; }
   if (!walking || !dt) return;
   if (wk.g == null) wk.g = st.pos[2];      // standing still changes nothing; the ground is found from the first step
   const K = wk.keys, f = [-Math.sin(st.yaw), Math.cos(st.yaw)], r = [Math.cos(st.yaw), Math.sin(st.yaw)];
-  let fwd = (K.has('w') || K.has('ArrowUp') ? 1 : 0) - (K.has('s') || K.has('ArrowDown') ? 1 : 0), side = (K.has('d') ? 1 : 0) - (K.has('a') ? 1 : 0), turn = (K.has('ArrowLeft') ? 1 : 0) - (K.has('ArrowRight') ? 1 : 0);
+  if (dr.f || dr.s) wk.glide = null;      // a walking finger takes over from a glide
+  let fwd = (K.has('w') || K.has('ArrowUp') ? 1 : 0) - (K.has('s') || K.has('ArrowDown') ? 1 : 0) + sk.f + dr.f, side = (K.has('d') ? 1 : 0) - (K.has('a') ? 1 : 0) + sk.s + dr.s, turn = (K.has('ArrowLeft') ? 1 : 0) - (K.has('ArrowRight') ? 1 : 0);
   let tv = [(f[0] * fwd + r[0] * side) * WK.SPEED, (f[1] * fwd + r[1] * side) * WK.SPEED]; const tm = Math.hypot(tv[0], tv[1]); if (tm > WK.SPEED) tv = [tv[0] / tm * WK.SPEED, tv[1] / tm * WK.SPEED];
   let moved = false; const n = Math.ceil(dt * 30), h = dt / n;      // small steps, so a slow phone still walks at true pace and never skips a wall
   for (let i = 0; i < n; i++) {
     if (wk.glide && !fwd && !side) { const dx = wk.glide.x - st.pos[0], dy = wk.glide.y - st.pos[1], d = Math.hypot(dx, dy);
       if (d < 40) { wk.glide = null; tv = [0, 0]; } else { const sp = Math.min(WK.SPEED, Math.sqrt(2 * 1600 * d)); tv = [dx / d * sp, dy / d * sp]; } }
-    const a = 1 - Math.exp(-h * 6); wk.v[0] += (tv[0] - wk.v[0]) * a; wk.v[1] += (tv[1] - wk.v[1]) * a;      // smooth start and stop: about half a second to full pace
-    if (Math.hypot(wk.v[0], wk.v[1]) < 2 && !tm && !wk.glide) wk.v = [0, 0];
+    if (dr.id !== null && tp.size === 1) { tv = [0, 0]; wk.v = [0, 0]; }      // part 10map: while a finger holds the ground, only the finger moves you
+    const a = 1 - Math.exp(-h * (wk.coast && !tm ? 2.5 : 6)); wk.v[0] += (tv[0] - wk.v[0]) * a; wk.v[1] += (tv[1] - wk.v[1]) * a;      // smooth start and stop: about half a second to full pace
+    if (Math.hypot(wk.v[0], wk.v[1]) < (wk.coast ? 20 : 2) && !tm && !wk.glide) { wk.v = [0, 0]; wk.coast = false; }      // a coast ends cleanly
     wk.turn += (turn * WK.TURN - wk.turn) * (1 - Math.exp(-h * 8)); if (Math.abs(wk.turn) < 1e-4 && !turn) wk.turn = 0;
     if (wk.turn) { st.yaw += wk.turn * h; moved = true; }
     const sx = wk.v[0] * h, sy = wk.v[1] * h;
     if (Math.hypot(sx, sy) > 0.01) { const before = [st.pos[0], st.pos[1]];
-      if (!wkMove(sx, sy)) { wk.v = [wk.v[0] * 0.3, wk.v[1] * 0.3]; }
+      if (!(WK.BLOCK ? wkMove(sx, sy) : wkFree(sx, sy))) { wk.v = [wk.v[0] * 0.3, wk.v[1] * 0.3]; }
       const went = Math.hypot(st.pos[0] - before[0], st.pos[1] - before[1]); if (went > 0.01) moved = true;
       if (wk.glide) { wk.stuck = went < Math.hypot(sx, sy) * 0.3 ? wk.stuck + h : 0; if (wk.stuck > 0.35) { if (Math.hypot(wk.glide.x - st.pos[0], wk.glide.y - st.pos[1]) > 600) toast('Something is in the way. Tap a spot nearer to you.'); wk.glide = null; wk.v = [0, 0]; } } }
   }
   if (!wk.glide && wkRing.material.opacity > 0.6) wkRing.visible = false;      // the target ring goes when you arrive (the fainter pointer ring stays)
-  st.pos[2] += (wk.g - st.pos[2]) * (1 - Math.exp(-Math.min(dt, 0.05) * 10));      // eye height eases up and down steps: no jumps
+  { const dz = (wk.g - st.pos[2]) * (1 - Math.exp(-Math.min(dt, 0.05) * 10)), cap = WK.RISE * Math.min(dt, 0.05); st.pos[2] += Math.max(-cap, Math.min(cap, dz)); }      // eye height eases up and down steps, and sinks into the pool (rises out) at no more than RISE: no jumps
   persp.position.copy(V(st.pos[0], st.pos[1], st.pos[2] + st.eye)); walkCam();
   if (moved && st.view) { st.view = ''; markView(); }
 }
-window.__walk = { wk, WK, wkGround, wkBlocked, get pos() { return st.pos && st.pos.slice(); } };
+window.__walk = { wk, WK, dr, wkWater, wkGround, wkBlocked, get pos() { return st.pos && st.pos.slice(); } };
 
 // ---------- go ----------
 document.title = NAME; $('header h1').textContent = NAME; { const m = document.querySelector('meta[name="apple-mobile-web-app-title"]'); if (m) m.content = NAME; }
@@ -678,7 +757,7 @@ function fromLink() { if (qs.get('at')) applyAt(qs.get('at')); else if (qs.get('
 fromLink();
 if ((qs.get('at') || qs.get('cam')) && !qs.get('check') && !qs.get('shot')) { const mo = new MutationObserver(() => { if (!document.body.classList.contains('pre')) { mo.disconnect(); fromLink(); } }); mo.observe(document.body, { attributes: true, attributeFilter: ['class'] }); }     // the opening fly-in moves the camera: put the linked view back when it lands
 addEventListener('resize', size); if (window.visualViewport) visualViewport.addEventListener('resize', layout); if (document.fonts) document.fonts.ready.then(layout);
-function tick() { walkStep(); crowd.update(performance.now() / 1000, st.mode === 'plan'); if (st.mode === 'orbit') orbit.update(); else if (st.mode === 'plan') planCtl.update(); fitNear();
+function tick() { walkStep(); if (document.body.classList.contains('pre')) { crowd.inner.visible = st.mode !== 'plan'; crowd.last = null; } else crowd.update(performance.now() / 1000, st.mode === 'plan');      /* 11 Dec part 9nav: the people stand still behind the opening (Loading, Enter, the colour spread) and start walking when it lands, so they never jump */ if (st.mode === 'orbit') orbit.update(); else if (st.mode === 'plan') planCtl.update(); fitNear();
   const u = st.mode === 'plan' ? (ortho.top - ortho.bottom) / ortho.zoom / stage.clientHeight : 2 * Math.tan(persp.fov * Math.PI / 360) / stage.clientHeight; for (const o of tapeGroup.children) if (o.isSprite) o.scale.setScalar(o.userData.px * u);
   fitLabels();
   renderer.render(scene, camera); }
@@ -735,11 +814,15 @@ async function selftest() {
       ok('opening: the whole Enter button takes a tap: its four corners (4px in) and its centre all land on it', hits.every(Boolean), hits.map((v, k) => v ? 'ok' : (document.elementFromPoint(...pts[k]) || {}).tagName).join(' '));
       ok('opening: once ready the button reads Enter and stops pulsing', b.textContent === 'Enter' && cs(b).animationName === 'none' && cs(b).opacity === '1' && !b.hasAttribute('aria-busy'), `${b.textContent} ${cs(b).animationName} ${cs(b).opacity}`);
       ok('opening: before Enter the grey copy of the yard covers the screen and the controls wait', !!ov && ov.width > 0 && ov.width === canvas.width && ov.height === canvas.height && document.body.classList.contains('grabbed') && document.body.classList.contains('pre') && cs($('#bar')).opacity === '0' && cs(document.querySelector('header')).opacity === '0', `${ov && ov.width}×${ov && ov.height} vs ${canvas.width}×${canvas.height} / ${document.body.className}`);
+      // part 9nav: the people stand still behind the opening and start from the same spots when it lands (they used to walk from page load, so they jumped at Enter)
+      const snap = () => JSON.stringify(crowd.people.map((p) => [p.x, p.y, p.yaw, p.state, p.g.position.x, p.g.position.z])); crowd.frozen = false; const cs0 = snap(); await wait(150); tick(); await wait(60); tick(); const cs1 = snap(); let csL = null, csA = null;
+      const csMo = new MutationObserver(() => { if (csL === null && !document.body.classList.contains('pre')) { csL = snap(); tick(); csA = snap(); crowd.frozen = true; csMo.disconnect(); } }); csMo.observe(document.body, { attributes: true, attributeFilter: ['class'] });
       const bc = Math.round(br.left + br.width / 2) + ',' + Math.round(br.top + br.height / 2); b.click(); const from = sp.dataset.from, mid = !!$('#greyc') && sp.classList.contains('go') && cs(b).pointerEvents === 'none';
       ok('opening: the colour spreads out from the centre of the Enter button, wherever the button is', rm || (!!from && from.split(',').every((v, k) => Math.abs(+v - +bc.split(',')[k]) <= 1)), `from ${from}, button centre ${bc}`);      // read straight after the press: in the headless runs time can jump
       for (let i = 0; i < 160 && $('#splash'); i++) await wait(50); await wait(700);
       const c0 = $('#chips .chip'), r0 = c0.getBoundingClientRect(), at = document.elementFromPoint(r0.left + r0.width / 2, r0.top + r0.height / 2);
-      ok('opening: after Enter the button fades, the grey copy is gone once the colour has spread, and the controls are there to tap', (mid || rm) && !$('#greyc') && !$('#splash') && !document.body.classList.contains('pre') && cs($('#bar')).visibility === 'visible' && !!at && c0.contains(at) && st.mode === 'orbit' && orbit.enabled, `mid ${mid} / ${document.body.className} / ${at && at.tagName}`); } }
+      ok('opening: after Enter the button fades, the grey copy is gone once the colour has spread, and the controls are there to tap', (mid || rm) && !$('#greyc') && !$('#splash') && !document.body.classList.contains('pre') && cs($('#bar')).visibility === 'visible' && !!at && c0.contains(at) && st.mode === 'orbit' && orbit.enabled, `mid ${mid} / ${document.body.className} / ${at && at.tagName}`);
+      csMo.disconnect(); crowd.frozen = true; ok('people: every figure stands in the same spot, facing the same way, just before Enter, through the colour spread, and just after it lands (their walk starts then)', cs0 === cs1 && csL === cs0 && csA === cs0, `before ${cs0 === cs1}, landing ${csL === cs0}, first frame after ${csA === cs0}`); crowd.reset(); crowd.run(12); } }
   // tap heights: 32 (chips, Menu) and 28 (realism) to the eye, but a tap 6pt above or below still lands on the control
   { const hit = (el, vis = el) => { const r = vis.getBoundingClientRect(), x = r.left + r.width / 2; return [r.top - 6, r.bottom + 6].map((y) => { const e = document.elementFromPoint(x, y); return !!e && (e === el || el.contains(e)); }); }, both = (a) => a[0] && a[1];
     const c = $('#chips .chip'), hc = hit(c, c.firstElementChild), hm = hit($('#menu'), $('#menuLabel')); ok('a tap 6pt above or below a view chip lands on the chip', both(hc), `above ${hc[0]}, below ${hc[1]}, chip ${c.getBoundingClientRect().height} tall`); ok('a tap 6pt above or below the Menu button lands on it', both(hm), `above ${hm[0]}, below ${hm[1]}, ${$('#menu').getBoundingClientRect().height} tall`);
@@ -1083,11 +1166,60 @@ async function selftest() {
     const tx = [p0[0], p0[1] + 2500, (wkGround(p0[0], p0[1] + 2500, p0[2]) || { z: 150 }).z], [sx, sy] = scr(...tx); walkStep(); const took = wkGlideTap(sx, sy); await glideFor(2800);      // part 7a: tx is aimed at the real floor height there, and scr uses the camera as it is, not its last drawn frame
     ok('glide: tapping the paving ahead glides the camera there at eye height', took && Math.hypot(st.pos[0] - tx[0], st.pos[1] - tx[1]) < 250 && Math.abs(persp.position.y / M - (st.pos[2] + st.eye)) < 40, `took ${took}, now ${st.pos.map(Math.round)}, aim ${tx}`);
     const [qx, qy] = scr((pb.min.x + pb.max.x) / 2 / M, -(pb.min.z + pb.max.z) / 2 / M, 0); ok('glide: a tap on the pool water is not a glide', !wkGlideTap(qx, qy) || !wk.glide, 'water tap took');
-    wk.glide = null; go('alfresco'); await wait(200); walkStep(); wk.glide = { x: (pb.min.x + pb.max.x) / 2 / M, y: -(pb.min.z + pb.max.z) / 2 / M }; await glideFor(6000);
-    ok('glide: aimed straight at the pool, the camera never ends up in it and has not walked through a wall', !inPool(st.pos) && Math.hypot(st.pos[0] - p0[0], st.pos[1] - p0[1]) < 40000, `now ${st.pos.map(Math.round)}`);
+    wk.glide = null; go('alfresco'); await wait(200); walkStep(); wk.glide = { x: (pb.min.x + pb.max.x) / 2 / M, y: -(pb.min.z + pb.max.z) / 2 / M }; for (let t = 0; t < 20000 && wk.glide; t += 500) await glideFor(500); await glideFor(1500);      // part 10drag: nothing blocks the glide now
+    { const wz = wkWater(st.pos[0], st.pos[1]); ok('glide: aimed at the middle of the pool, you glide into it and stand in the water with your head out (eyes 350 above it)', !wk.glide && inPool(st.pos) && wz != null && Math.abs(persp.position.y / M - (wz + WK.HEAD)) < 30, `now ${st.pos.map(Math.round)}, glide ${!!wk.glide}, water ${wz && Math.round(wz)}, eye ${Math.round(persp.position.y / M)}`); }
     wk.glide = null; go('alfresco'); closePanel(); hideCard(); await wait(200); walkStep(); { const [cx, cy] = scr(p0[0], p0[1] + 2500, 150), pe = (type, dx, b) => canvas.dispatchEvent(new PointerEvent(type, { pointerId: 7, clientX: cx + dx, clientY: cy, buttons: b, bubbles: true }));
       pe('pointerdown', 0, 1); pe('pointermove', 30, 1); pe('pointerup', 30, 0); const afterDrag = wk.glide; await wait(60); pe('pointerdown', 0, 1); pe('pointerup', 0, 0); await wait(60);
       ok('glide: a drag (30px) never counts as a tap; a clean tap on the floor does; no thumb pad', !afterDrag && !!wk.glide && !$('#pad'), `drag ${JSON.stringify(afterDrag)}, tap ${JSON.stringify(wk.glide)}, mode ${st.mode}, panel ${!$('#panel').hidden}, at ${cx|0},${cy|0}, hit ${!!wkFloorHit(cx, cy)}`); wk.glide = null; }
+  // part 10drag: one finger drags to walk, two fingers twist to turn, nothing blocks you, the pool lets you in and out. The stick is off.
+  { const stepFor = async (ms) => { for (let t = 0; t < ms; t += 50) { await wait(50); walkStep(); } }, t0 = touchUI, vis = () => cs(stickEl).display !== 'none' && stickEl.getBoundingClientRect().width > 0;
+    const tpe = (type, id, x, y) => canvas.dispatchEvent(new PointerEvent(type, { pointerId: id, pointerType: 'touch', isPrimary: id === 31, clientX: x, clientY: y, buttons: type === 'pointerup' ? 0 : 1, bubbles: true, cancelable: true }));
+    const cv = canvas.getBoundingClientRect(), cx = cv.left + cv.width / 2, cy = cv.top + cv.height * 0.55, sp = () => Math.hypot(...wk.v);
+    wk.glide = null; touchUI = true; go('alfresco'); closePanel(); hideCard(); await wait(100); walkStep();
+    ok('drag: the walk stick is gone, even on a touch screen in the standing view', !vis() && !document.body.classList.contains('stickon'), `shown ${vis()}`);
+    const gy = cv.top + cv.height * 0.72, flat = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);      // part 10map: one finger grabs the ground like a map
+    const stroke = async (x0, y0, ddx, ddy, n, hold = 0, lift = true) => { tpe('pointerdown', 31, x0, y0); for (let k = 1; k <= n; k++) { await wait(16); tpe('pointermove', 31, x0 + ddx * k, y0 + ddy * k); walkStep(); } for (let t = 0; t < hold; t += 50) { await wait(50); walkStep(); } if (lift) tpe('pointerup', 31, x0 + ddx * n, y0 + ddy * n); };
+    st.yaw = 0; st.pitch = -0.3; walkCam(); walkStep(); await stepFor(300); const p0 = st.pos.slice(), gA = drGround(cx, gy); await stroke(cx, gy, 0, 10, 8, 0, false); const p1 = st.pos.slice(), gB = drGround(cx, gy + 80);
+    ok('drag: one finger slid down moves you forward the way you face, and the ground under the finger stays under it (within 0.1m)', p1[1] - p0[1] > 200 && Math.abs(p1[0] - p0[0]) < (p1[1] - p0[1]) * 0.1 && !!gA && !!gB && flat(gA, gB) < 100 && st.yaw === 0, `moved ${Math.round(p1[0] - p0[0])},${Math.round(p1[1] - p0[1])}, ground slipped ${gA && gB ? Math.round(flat(gA, gB)) : 'n/a'}mm`);
+    await stepFor(500); const p2 = st.pos.slice(); tpe('pointerup', 31, cx, gy + 80); await stepFor(800); const p3 = st.pos.slice();
+    ok('drag: the finger stops and you stop; lifting a still finger is no flick (no coast, no tap)', flat(p1, p2) < 1 && flat(p2, p3) < 1 && sp() === 0 && !wk.coast && !wk.glide && $('#card').hidden, `drift while held ${flat(p1, p2).toFixed(1)}mm, after lift ${flat(p2, p3).toFixed(1)}mm, speed ${Math.round(sp())}`);
+    const p4 = st.pos.slice(); await stroke(cx, gy, -10, 0, 6, 100); await stepFor(300); const p5 = st.pos.slice();
+    ok('drag: one finger slid left moves you right, as on a map, facing the same way', p5[0] - p4[0] > 100 && Math.abs(p5[1] - p4[1]) < (p5[0] - p4[0]) * 0.35 && st.yaw === 0, `moved ${Math.round(p5[0] - p4[0])},${Math.round(p5[1] - p4[1])}`);
+    await stroke(cx, gy, 0, 15, 5); const pf = st.pos.slice(), vf = sp(), coasting = wk.coast; await stepFor(3000); const pg = st.pos.slice(); await stepFor(300);
+    ok('drag: a quick flick then lift coasts on forward and eases to a stop', coasting && vf > 150 && pg[1] - pf[1] > 100 && sp() === 0 && flat(pg, st.pos) < 1, `speed at lift ${Math.round(vf)}mm/s, coasted ${Math.round(pg[1] - pf[1])}mm, speed now ${Math.round(sp())}`);
+    st.pitch = 0; walkCam();
+    const dial = (a) => [[cx - 60 * Math.cos(a), cy - 60 * Math.sin(a)], [cx + 60 * Math.cos(a), cy + 60 * Math.sin(a)]], y0 = st.yaw;
+    tpe('pointerdown', 31, ...dial(0)[0]); tpe('pointerdown', 32, ...dial(0)[1]); for (let k = 1; k <= 6; k++) { const [a, b] = dial(0.05 * k); tpe('pointermove', 31, ...a); tpe('pointermove', 32, ...b); } await stepFor(150); const right = st.yaw - y0, stood = dr.f === 0 && dr.s === 0;
+    for (let k = 5; k >= -6; k--) { const [a, b] = dial(0.05 * k); tpe('pointermove', 31, ...a); tpe('pointermove', 32, ...b); } const left = st.yaw - y0;
+    ok('twist: like rotating Google Maps, the world turns with the fingers: clockwise turns you left, anticlockwise turns you right; no walking while twisting', right > 0.25 && right < 0.35 && left < -0.25 && left > -0.35 && stood, `clockwise ${right.toFixed(3)} rad, anticlockwise ${left.toFixed(3)} rad, push ${dr.f},${dr.s}`);
+    const pt0 = st.pitch, [a6, b6] = dial(-0.3); for (let k = 1; k <= 4; k++) { tpe('pointermove', 31, a6[0], a6[1] + 15 * k); tpe('pointermove', 32, b6[0], b6[1] + 15 * k); } const pt1 = st.pitch;
+    tpe('pointerup', 32, b6[0], b6[1] + 60); tpe('pointerup', 31, a6[0], a6[1] + 60); await stepFor(300);
+    ok('twist: two fingers slid down together tilt the view up; lifting them is never a tap and never a walk', pt1 - pt0 > 0.05 && !wk.glide && $('#card').hidden && sp() === 0 && Math.abs(st.yaw - y0 - left) < 1e-9, `pitch ${pt0.toFixed(3)} -> ${pt1.toFixed(3)}, glide ${!!wk.glide}, speed ${Math.round(sp())}`);
+    // part 11test: twist, lift one finger, slide the other a little: you move only as far as that slide carries the ground (the old bug lurched you up to 2.5m)
+    { go('alfresco'); closePanel(); hideCard(); await wait(100); st.yaw = 0; st.pitch = -0.3; walkCam(); walkStep(); await stepFor(200);
+      const dl = (a) => [[cx - 100 * Math.cos(a), gy - 100 * Math.sin(a)], [cx + 100 * Math.cos(a), gy + 100 * Math.sin(a)]];
+      tpe('pointerdown', 31, ...dl(0)[0]); tpe('pointerdown', 32, ...dl(0)[1]); for (let k = 1; k <= 10; k++) { const [a, b] = dl(-0.06 * k); tpe('pointermove', 31, ...a); tpe('pointermove', 32, ...b); } await stepFor(100);
+      const [fa, fb] = dl(-0.6); tpe('pointerup', 32, ...fb); await stepFor(100); const q0 = st.pos.slice(), gS = drGround(fa[0], fa[1]), gE = drGround(fa[0], fa[1] + 20), want = gS && gE ? flat(gS, gE) : NaN;
+      for (let k = 1; k <= 4; k++) { await wait(16); tpe('pointermove', 31, fa[0], fa[1] + 5 * k); walkStep(); } const q1 = st.pos.slice(), got = flat(q0, q1); tpe('pointerup', 31, fa[0], fa[1] + 20); await stepFor(300);
+      ok('twist then lift one finger: the other finger walks on from where it is, with no lurch (a 20px slide moves you no further than the ground it carries)', Number.isFinite(want) && want > 10 && got <= want * 1.2 + 30 && got < 500, `slide carries ${Math.round(want)}mm, moved ${Math.round(got)}mm`);
+      st.pitch = 0; walkCam(); }
+    go('alfresco'); closePanel(); hideCard(); await wait(200); walkStep(); const fl = scr(st.pos[0], st.pos[1] + 2500, (wkGround(st.pos[0], st.pos[1] + 2500, st.pos[2]) || { z: 150 }).z);      // the same spot on the paving the mouse glide test uses
+    tpe('pointerdown', 31, fl[0], fl[1]); tpe('pointermove', 31, fl[0] + 30, fl[1]); tpe('pointerup', 31, fl[0] + 30, fl[1]); await wait(60); const afterDrag = !!wk.glide;
+    tpe('pointerdown', 31, fl[0], fl[1]); tpe('pointerup', 31, fl[0], fl[1]); await wait(60); const tapGlide = !!wk.glide; wk.glide = null; await stepFor(1500);
+    ok('drag: a drag never counts as a tap; a clean one-finger tap on the floor still glides there', !afterDrag && tapGlide, `after drag ${afterDrag}, tap ${tapGlide}, at ${fl.map(Math.round)}`);
+    // the pool: walk in from the side, stand with your head out, walk back out. Nothing blocks you; the eye height moves no faster than RISE.
+    const pb = new THREE.Box3().setFromObject(root.getObjectByName('poolWater')), xr = [pb.min.x / M, pb.max.x / M], yr = [-pb.max.z / M, -pb.min.z / M], mid = [(xr[0] + xr[1]) / 2, (yr[0] + yr[1]) / 2], wz = wkWater(...mid), across = xr[1] - xr[0] < yr[1] - yr[0];
+    const start = across ? [xr[0] - 1500, mid[1]] : [mid[0], yr[0] - 1500], g0 = wkGround(start[0], start[1], wz) || { z: wz }; st.yaw = across ? -Math.PI / 2 : 0; st.pitch = -0.3;
+    st.pos = [start[0], start[1], g0.z]; wk.g = null; wk.wz = null; wk.v = [0, 0]; walkCam(); walkStep(); const eye = () => persp.position.y / M;
+    const walkFor = async (cond) => { const log = [[performance.now(), eye()]], step = async () => { await wait(50); walkStep(); log.push([performance.now(), eye()]); }; let extra = 3;      // part 10map: map-grab strokes (finger slides down) until cond, then three more, then 2s to settle
+      for (let n = 0; n < 60 && extra > 0; n++) { if (cond()) extra--; tpe('pointerdown', 31, cx, gy); for (let k = 1; k <= 6; k++) { await wait(16); tpe('pointermove', 31, cx, gy + 10 * k); walkStep(); log.push([performance.now(), eye()]); } await step(); tpe('pointerup', 31, cx, gy + 60); await step(); }
+      for (let t = 0; t < 2000; t += 50) await step();
+      const e0 = log[0][1], e1 = log[log.length - 1][1], a = log.find((q) => Math.abs(q[1] - e0) > 20), b = log.find((q) => Math.abs(q[1] - e1) < 20); return a && b ? Math.round(b[0] - a[0]) : -1; };      // how long the eye took to sink (or rise): a jump would be about 0
+    const eOut = eye(), j1 = await walkFor(() => wkWater(st.pos[0], st.pos[1]) != null), inW = wkWater(st.pos[0], st.pos[1]), eIn = eye();
+    ok('pool: walk in from the side; you stand in the water with your eyes 350 above it, and sink in smoothly over more than half a second (no jump)', inW != null && Math.abs(eIn - (inW + WK.HEAD)) < 30 && j1 >= 600, `start eye ${Math.round(eOut)}, water ${inW && Math.round(inW)}, eye ${Math.round(eIn)}, sink took ${j1}ms, at ${st.pos.map(Math.round)}`);
+    st.yaw += Math.PI; walkCam(); const j2 = await walkFor(() => wkWater(st.pos[0], st.pos[1]) == null), g2 = wkGround(st.pos[0], st.pos[1], wz);
+    ok('pool: turn round and walk back out; you are on the paving at full eye height again, rising smoothly over more than half a second', wkWater(st.pos[0], st.pos[1]) == null && !!g2 && Math.abs(eye() - (g2.z + st.eye)) < 40 && j2 >= 600, `eye ${Math.round(eye())}, ground ${g2 && Math.round(g2.z)}, rise took ${j2}ms, at ${st.pos.map(Math.round)}`);
+    st.pitch = 0; touchUI = t0; drClear(); go('alfresco'); walkStep(); }
     go('overview'); await wait(100);
     let nav = Object.getOwnPropertyDescriptor(navigator, 'standalone'), seen0 = null; try { seen0 = localStorage.getItem('cards-seen'); localStorage.removeItem('cards-seen'); } catch (e) { /* no storage */ }
     const wasForced = qs.get('cards') === '1'; Object.defineProperty(navigator, 'standalone', { value: true, configurable: true });
