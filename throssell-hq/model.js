@@ -1,6 +1,6 @@
 // model.js — builds every shape from data.js. Looks swap materials only; geometry never changes with the look.
 import * as THREE from 'three';
-import { derive, PLACEHOLDER as P, PALETTE, HW, fmt } from './data.js?v=2026-12-11a';
+import { derive, PLACEHOLDER as P, PALETTE, HW, fmt } from './data.js?v=2026-12-12a';
 
 const M = 0.001;
 // ---------- textures (drawn once) ----------
@@ -177,7 +177,7 @@ export function gardenEdge(G) {       // lawn / garden-bed boundary from the str
   const s = G.sauna, L = G.lawnY, top = [s.x0, s.y1 + 300], xA = s.x0 - 2000;
   const pts = [];
   for (let i = 0; i <= 24; i++) { const t = i / 24, k = t * t * (3 - 2 * t); pts.push([xA + (top[0] - xA) * t, L + (top[1] - L) * k]); }
-  const P2 = [s.cx, G.deckEdgeY + 1800], E = [G.screenX - P.rightBedW, G.deckEdgeY + 2800];
+  const P2 = [s.cx, s.y1 + 350], E = [G.screenX - P.rightBedW, s.y1 + 1350];      // PART 12: tied to the sauna's back, so it moves with the sauna. At the defaults P2 is still 1,800 past the deck edge (brief 20).
   pts.push(...bez(top, [top[0] + 400, top[1]], [P2[0] - 212, P2[1] - 212], P2).slice(1));
   pts.push(...bez(P2, [P2[0] + 212, P2[1] + 212], [E[0], E[1] - 400], E).slice(1));
   return pts;
@@ -195,8 +195,8 @@ export function build(o) {
 
   // existing buildings — plain grey blocks
   poly(S, 'garage', [[-P.garageDepth, HW], [0, HW], [0, G.keyY0], [-P.recessDepth, G.keyY0], [-P.recessDepth, G.keyY1], [0, G.keyY1], [0, G.grannyRear], [-P.garageDepth, G.grannyRear]], 0, 3035, 'brick',
-    I('Garage and granny flat', ['Wall height 3,035 (foundation to fascia)', 'Rear of granny flat 12,782 from the house wall', 'Wall to pool edge 5,620', '7,070 deep at the office end (ground floor plan)', 'Shower recess 4,310 from the rear wall on the plan'], 'Measured', '4, 5.4', 'Footprint and window positions are from the ground floor plan. Heights, roof and colours are from photos, by eye.'));
-  box(S, 'showerRecess', -P.recessDepth, 0, G.keyY0, G.keyY1, 0, T, 'grey', I('Shower recess (existing)', ['970 wide', '240 deep (ground floor plan)'], 'Measured', '11.4, 12.4', 'Width from the brief, depth from the plan.'), { cast: false });
+    I('Garage and granny flat', ['Wall height 3,035 (foundation to fascia)', `Rear of granny flat ${fmt(G.grannyRear - HW)} from the house wall`, 'Wall to pool edge 5,620', '7,070 deep at the office end (ground floor plan)', 'Shower recess 4,310 from the rear wall on the plan'], 'Measured', '4, 5.4', 'Footprint and window positions are from the ground floor plan. Heights, roof and colours are from photos, by eye.'));
+  box(S, 'showerRecess', -P.recessDepth, 0, G.keyY0, G.keyY1, 0, T, 'trav', I('Shower recess (existing)', ['970 wide', '240 deep (ground floor plan)', 'Travertine runs into the recess'], 'Measured', '11.4, 12.4', 'Width from the brief, depth from the plan. Paving continues into the recess (Dad\'s record, 11 Dec 2026).'), { cast: false });
   const bInfo = (n) => I(n, ['Drawn from photos, by eye', 'Not measured'], 'From photos', '4', 'Send sizes if this needs to be exact.');
   const pInfo = (n) => I(n, ['Position and width from the ground floor plan', 'Height from photos'], 'From the plan', '4', 'Picture readings of the plan, about ±100.');
   { // house, kitchen side: brick ground floor, balcony and gabled upper storey (from photos)
@@ -233,8 +233,8 @@ export function build(o) {
     box(S, 'alfPortal', fx0, ax1 - 720, -250, 0, 2350, 2600, 'charcoal', pInfo('Steel portal'), { cast: false });
     box(S, 'alfrescoSide', ax1, G.boundaryX, yB, 0, 0, 2400, 'brick', bInfo('House side wall (pool equipment side)'));
     { // pool equipment shed (PART 10): position and size from the ground floor plan's hand-marked "pump area" 1,550 × 1,610 beside the boundary, in front of the alfresco wall; slab 100 and roof heights 1,500 / 1,200 from the brief (27.3, 27.4)
-      const qx1 = G.screenX, qx0 = qx1 - P.pumpW, qy1 = P.pumpD, zs = 100, qi = I('Pool equipment shed', ['Area 1,550 × 1,610 (hand-marked on the ground floor plan)', 'Slab 100 thick, against the alfresco brick wall', 'Roof about 1,500 high on the pool side, 1,200 on the boundary side', 'Heat pump not drawn'], 'Placeholder', '27', 'Position from the plan, heights from the brief. The shed walls and the heat pump platform are not designed yet.');
-      box(S, 'shedSlab', qx0, qx1, 0, qy1, 0, zs, 'grey', qi, { cast: false });
+      const qx1 = G.screenX, qx0 = qx1 - P.pumpW, qy1 = P.pumpD, zs = 150, qi = I('Pool equipment shed', ['Area 1,550 × 1,610 (hand-marked on the ground floor plan)', 'Slab 100 thick, top level with the alfresco floor', 'Roof about 1,500 high on the pool side, 1,200 on the boundary side', 'Heat pump not drawn'], 'Placeholder', '27', 'Position from the plan, heights from the brief. The shed walls and the heat pump platform are not designed yet.');
+      box(S, 'shedSlab', qx0, qx1, 0, qy1, zs - 100, zs, 'grey', qi, { cast: false });      // PART 12: pump slab level with the alfresco (Dad's record); was on the ground
       prism(S, 'shed', [[qx0 + 50, zs], [qx1 - 50, zs], [qx1 - 50, zs + 1200], [qx0 + 50, zs + 1500]], 0, qy1 - 50, 'cream', qi); }
     box(S, 'sideRoof', ax1 + 300, G.boundaryX - 150, -6400, -300, 2400, 2460, 'roofG', bInfo('House side wall (pool equipment side)'), { cast: false });
     decalY(S, 'alfHeader', -AD, RC(P.bifoldX0, P.bifoldX1, 0, 2310), 'dFrame', ai); { const n = 7, w = (P.bifoldX1 - P.bifoldX0 - 60) / n; for (let k = 0; k < n; k++) decalY(S, 'alfDoor' + k, -AD, RC(P.bifoldX0 + 60 + k * w, P.bifoldX0 + (k + 1) * w, 60, 2250), 'dGlass', ai); }
@@ -283,7 +283,7 @@ export function build(o) {
 
   // pool
   const rr = roundRect(pl.x0, pl.x1, pl.y0, pl.y1, P.poolCornerR);
-  const poolInfo = I('Swimming pool (existing, fixed)', ['Inside width 4,430', 'Inside length drawn 10,976 (reported 10,959)', 'Deep end about 2,000, nearest the house', 'Shallow end about 1,000', '3,360 from the alfresco tile edge', '5,620 from the garage wall'], 'Measured', '5', 'Corner radius (300) and water level are placeholders.');
+  const poolInfo = I('Swimming pool (existing, fixed)', ['Inside width 4,430', 'Inside length 10,976 (earlier 10,959)', 'Deep end about 2,000, nearest the house', 'Shallow end about 1,000', `${fmt(pl.y0)} from the alfresco tile edge`, '5,620 from the garage wall'], 'Measured', '5', 'Position and length from Dad\'s record (11 Dec 2026): about 4,180 from the right-hand boundary (4,170 to 4,185). Corner radius (300) and water level are placeholders.');
   poly(S, 'poolWater', rr, -P.waterBelowBeam - 5, -P.waterBelowBeam, 'water', poolInfo, [], { cast: false, edges: false });
   poly(S, 'poolShell', rr, -2000, 0, 'shell', poolInfo, [], { cast: false, edges: false });
   { const g = new THREE.BufferGeometry(); const i2 = 20;
@@ -296,10 +296,10 @@ export function build(o) {
   // decks (one piece: long side, rear, sauna extension) with the blanket-box lid let in
   const dx0 = pl.x0 - G.deckProj, lid = G.lid;
   const deckPts = [[pl.x1, pl.y0], [G.deckR, pl.y0], [G.deckR, s.y1], [s.x0, s.y1], [s.x0, G.deckEdgeY], [dx0, G.deckEdgeY], [dx0, pl.y1], [pl.x1, pl.y1]];
-  const deckInfo = I('Ipe hardwood deck', ['150 above the pool beam, level with the alfresco floor', 'Rear deck 3,200 past the shallow end (edge at 17,536)', `Runs ${fmt(G.deckProj)} past the pool's garage-side edge, ${fmt(250)} short of the glass`, 'Boards run across the pool width', 'Sauna extension 1,960 × ' + fmt(s.y1 - G.deckEdgeY), 'Long-side width 3,559 is a placeholder'], 'Agreed', '6.2, 6.3, 7, 8.5, 19.8', 'Overall build depth 300 (derived). Long-side width and where it starts at the house end are open questions.');
+  const deckInfo = I('Ipe hardwood deck', ['150 above the pool beam, level with the alfresco floor', `Rear deck 3,200 past the shallow end (edge at ${fmt(G.deckEdgeY)})`, `Runs ${fmt(G.deckProj)} past the pool's garage-side edge, ${fmt(250)} short of the glass`, 'Boards run across the pool width', 'Sauna extension 1,960 × ' + fmt(s.y1 - G.deckEdgeY), 'Long-side width ' + fmt(G.deckR - pl.x1)], 'Agreed', '6.2, 6.3, 7, 8.5, 19.8', 'Overall build depth 300 (derived). Long-side width from the measured pool-to-boundary distance (Dad\'s record, 11 Dec 2026). Where it starts at the house end, and how far it overhangs the beam, are open questions.');
   poly(S, 'deck', deckPts, -150, 150, 'deck', deckInfo, [[[lid.x0, lid.y0], [lid.x1, lid.y0], [lid.x1, lid.y1], [lid.x0, lid.y1]]]);
   poly(S, 'deckSubgrade', deckPts, -200, -150, 'base', null, [], { cast: false, edges: false });
-  box(S, 'lid', lid.x0, lid.x1, lid.y0, lid.y1, 110, 150, 'alu', I('Blanket-box lid (anodised aluminium)', ['5,010 × 276', '500 back from the shallow-end edge', `285 past the pool's garage-side edge`, fmt(lid.x0 - dx0) + ' of timber beyond the lid'], 'Measured', '8'), { cast: false });
+  box(S, 'lid', lid.x0, lid.x1, lid.y0, lid.y1, 110, 150, 'deck', I('Blanket-box lid (Ipe-clad)', ['5,010 × 276', '500 back from the shallow-end edge', `285 past the pool's garage-side edge`, fmt(lid.x0 - dx0) + ' of timber beyond the lid'], 'Measured', '8', 'Ipe cladding, not walked on from the paving (Dad\'s record, 11 Dec 2026). The brief said anodised aluminium.'), { cast: false });
   // corner fill between the square paving/deck corners and the rounded pool corners
   const r = P.poolCornerR;
   const gus = (name, cx, cy, sx, sy, a0, mk) => poly(S, name, [[cx - sx * r, cy - sy * r], ...arc(cx, cy, r, a0, a0 + 90, 8).reverse()].map(([x, y]) => [x, y]), mk === 'deck' ? -150 : 0, mk === 'deck' ? 150 : T, mk, null, [], { edges: false, cast: false });
@@ -342,9 +342,9 @@ export function build(o) {
 
   // rear beds and lawn
   const ge = gardenEdge(G), E = ge[ge.length - 1], xA = ge[0][0];
-  box(S, 'innerBed', fx, s.x0, G.deckEdgeY, G.fingerY, 0, T, 'soil', I('Garden bed between rear deck and finger fence', [fmt(o.innerBed) + ' deep (range 300 to 400)', 'A garden bed, not paving'], 'Agreed', '14.2'), { cast: false });
+  box(S, 'innerBed', fx, s.x0, G.deckEdgeY, G.fingerY, 0, T, 'soil', I('Garden bed between rear deck and finger fence', [fmt(o.innerBed) + ' deep (300 to 450 under Options)', 'A garden bed, not paving'], 'Agreed', '14.2'), { cast: false });
   poly(S, 'outerBed', [[fx, G.fingerY], [s.x0, G.fingerY], [s.x0, s.y1], [G.deckR, s.y1], [G.deckR, 0], [G.screenX, 0], [G.screenX, G.rearY], [E[0], G.rearY], ...ge.slice().reverse(), [fx, G.lawnY]], 0, T, 'soil',
-    I('Garden bed outside the finger fence', ['1,000 deep behind the deck', 'Widens round the sauna: 300 clear of its rear-left corner, 1,800 past the deck edge on its centre line', 'Right-hand bed width is undecided (drawn 1,000)'], 'Agreed', '14.2, 14.4, 20'), [], { cast: false });
+    I('Garden bed outside the finger fence', ['1,000 deep behind the deck', `Widens round the sauna: 300 clear of its rear-left corner, ${fmt(s.y1 + 350 - G.deckEdgeY)} past the deck edge on its centre line`, 'Right-hand bed width is undecided (drawn 1,000)'], 'Agreed', '14.2, 14.4, 20'), [], { cast: false });
   poly(S, 'lawn', [[fx, G.lawnY], [fx, G.pavingEndY], ...lawnCurve, [G.leftX, P.hardstandRear], [G.leftX, G.rearY], [E[0], G.rearY], ...ge.slice().reverse()], 0, T, 'lawn',
     I('Natural lawn', ['Starts ' + fmt(G.lawnY) + ' from the alfresco', 'Meets the garden bed directly, no path'], 'Agreed', '14.3, 18.1'), [], { cast: false });
   poly(S, 'base', [[G.leftX - 500, -P.houseDepth], [G.boundaryX + 500, -P.houseDepth], [G.boundaryX + 500, G.rearY + 40000], [G.leftX - 500, G.rearY + 40000]], -60, -2, 'base', null, [roundRect(pl.x0 - 5, pl.x1 + 5, pl.y0 - 5, pl.y1 + 5, r)], { cast: false, edges: false });
@@ -365,20 +365,20 @@ export function build(o) {
   box(L.glass, 'glassMain', fx - gt, fx + gt, ty, G.fingerY, gz0, gz1, 'glass', gi, { cast: false });
 
   // sauna
-  const cz = 150 + s.top - s.r, yb0 = G.deckEdgeY - s.body / 2;
-  const si = I('Barrel sauna (six-person, electric)', [o.sauna === 'adv' ? 'Advertised 1,960 wide × 2,060 high × 2,300 deep' : 'Technical drawing 1,900 × 2,035 × 2,280', 'Barrel 1,900 across', 'Door faces the house', 'Sits on top of the deck, half past the original deck edge', '900 from the old boundary fence, 670 from the new screen'], 'Provisional', '19');
-  { const g = new THREE.CylinderGeometry(s.r * M, s.r * M, s.body * M, 56, 1, true); g.rotateX(Math.PI / 2); g.translate(s.cx * M, cz * M, -G.deckEdgeY * M); finish(L.sauna, g, 'saunaBarrel', 'sauna', si, { keepUV: true });
+  const cz = 150 + s.top - s.r, yb0 = s.cy - s.body / 2;      // PART 12: centred on s.cy (the finger fence line), not the deck edge
+  const si = I('Barrel sauna (six-person, electric)', [o.sauna === 'adv' ? 'Advertised 1,960 wide × 2,060 high × 2,300 deep' : 'Technical drawing 1,900 × 2,035 × 2,280', 'Barrel 1,900 across', 'Door faces the house', 'Sits on the deck, half inside the finger fence', '900 from the old boundary fence, 670 from the new screen'], 'Provisional', '19');
+  { const g = new THREE.CylinderGeometry(s.r * M, s.r * M, s.body * M, 56, 1, true); g.rotateX(Math.PI / 2); g.translate(s.cx * M, cz * M, -s.cy * M); finish(L.sauna, g, 'saunaBarrel', 'sauna', si, { keepUV: true });
     // roof skin: same arc as before, but its facets now line up with the barrel's 56 and sit 0.4 outside them (under the 0.5 any size is read to), so the two skins never cross: roof outside, timber inside
     const dA = 2 * Math.PI / 56, ra = [Math.PI - 1.15, ...Array.from({ length: 21 }, (_, i) => Math.PI + (i - 10) * dA), Math.PI + 1.15], rv = [], rn = [], hl = s.len / 2 * M, rR = (s.r + 0.4) * M;
     for (let i = 0; i < ra.length - 1; i++) { const a = [Math.sin(ra[i]), -Math.cos(ra[i])], b = [Math.sin(ra[i + 1]), -Math.cos(ra[i + 1])]; for (const [q, z] of [[a, -hl], [b, -hl], [b, hl], [a, -hl], [b, hl], [a, hl]]) { rv.push(q[0] * rR, q[1] * rR, z); rn.push(q[0], q[1], 0); } }
-    const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.Float32BufferAttribute(rv, 3)); rg.setAttribute('normal', new THREE.Float32BufferAttribute(rn, 3)); rg.translate(s.cx * M, cz * M, -G.deckEdgeY * M); finish(L.sauna, rg, 'saunaRoof', 'roof', si, { edges: false });
+    const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.Float32BufferAttribute(rv, 3)); rg.setAttribute('normal', new THREE.Float32BufferAttribute(rn, 3)); rg.translate(s.cx * M, cz * M, -s.cy * M); finish(L.sauna, rg, 'saunaRoof', 'roof', si, { edges: false });
     for (const [n, y] of [['saunaFront', yb0 + P.doorRecess], ['saunaBack', yb0 + s.body - 20]]) { const d = new THREE.CircleGeometry(s.r * M, 56); if (n === 'saunaBack') d.rotateY(Math.PI); d.translate(s.cx * M, cz * M, -y * M); finish(L.sauna, d, n, 'saunaWood', si, { edges: false }); }
     box(L.sauna, 'saunaDoor', s.cx - 330, s.cx + 330, yb0 + P.doorRecess - 12, yb0 + P.doorRecess - 4, cz - 800, cz + 780, 'glass', si, { cast: false });
     for (const sg of [-1, 1]) box(L.sauna, 'saunaSeat' + sg, s.cx + sg * 390, s.cx + sg * 760, yb0 + 20, yb0 + P.doorRecess - 20, cz - 720, cz - 480, 'saunaWood', si);
     const hw = 1661 / 2, ct = 150 + 360, dxi = Math.sqrt(s.r ** 2 - (cz - ct) ** 2);
     const a0 = Math.atan2(ct - cz, -dxi) * 180 / Math.PI, a1 = Math.atan2(ct - cz, dxi) * 180 / Math.PI;
     const prof = [[s.cx - hw, 150], [s.cx + hw, 150], [s.cx + hw, ct], ...arc(s.cx, cz, s.r, a1 + 360, a0 + 360 + 0, 20).map((p) => p), [s.cx - hw, ct]];
-    [-967.5, 0, 967.5].forEach((off, i) => { const sh = shapeOf(prof); const cg = new THREE.ExtrudeGeometry(sh, { depth: 45 * M, bevelEnabled: false }); cg.translate(0, 0, -(G.deckEdgeY + off) * M - 22.5 * M);
+    [-967.5, 0, 967.5].forEach((off, i) => { const sh = shapeOf(prof); const cg = new THREE.ExtrudeGeometry(sh, { depth: 45 * M, bevelEnabled: false }); cg.translate(0, 0, -(s.cy + off) * M - 22.5 * M);
       finish(L.sauna, cg, 'cradle' + (i + 1), 'saunaWood', I('Sauna cradle ' + (i + 1) + ' of 3', ['1,661 wide × 45 thick', 'About 360 high at the ends', '967.5 centre to centre'], 'Measured', '19.4')); });
     box(L.sauna, 'saunaFootprint', s.x0, s.x1, G.adv.y0, G.adv.y1, 150, 152, 'ink', I('Sauna planning footprint', ['1,960 × 2,300 (advertised size, used for clearances)'], 'Provisional', '19.3'), { cast: false, edges: false }).visible = true;
     L.sauna.getObjectByName('saunaFootprint').material = materials().ink.plain; }
@@ -394,15 +394,17 @@ export function build(o) {
     const x = fx + 40 + i * pitch, xc = x + P.fingerW / 2; let z0 = T, z1 = top;
     if (xc > s.x0 && xc < s.x1) { z0 = 150; const d = Math.abs(xc - s.cx); if (d < s.r) z1 = Math.min(top, cz - Math.sqrt(s.r ** 2 - d ** 2) - P.fingerBarrelGap); }
     if (z1 - z0 < 60) continue;
+    if (Math.abs(G.fingerY - s.cy) < 23 && Math.abs(xc - s.cx) < 1661 / 2) continue;      // PART 12: the sauna's middle cradle sits on the fence line here
     box(L.finger, 'finger' + i, x, x + P.fingerW, G.fingerY - P.fingerT / 2, G.fingerY + P.fingerT / 2, z0, z1, 'charcoal', fi, { edges: false });
   }
 
   // castellated boundary screen
-  const sc = G.screen, ci = I('Castellated boundary screen (composite)', ['Vertical boards ' + fmt(sc.z1 - sc.z0) + ' long, starting ' + fmt(sc.z0 - T) + ' up', 'Top ' + fmt(sc.z1 - T) + ' above the paving', '230 inside the old boundary fence', 'Ends ' + fmt(o.screenEnd) + ' from the alfresco', 'Posts 100 × 100 at ' + fmt(o.posts) + ', battens 50 × 25 at 500'], 'Provisional', '22, 23', 'Start point, thickness and groove size are placeholders. Engineering and approval still needed.');
+  const sc = G.screen, ci = I('Castellated boundary screen (composite)', ['Vertical boards ' + fmt(sc.z1 - sc.z0) + ' long, starting ' + fmt(sc.z0 - T) + ' up', 'Top ' + fmt(sc.z1 + (sc.fascia || 0) - T) + ' above the paving', '230 inside the old boundary fence', 'Ends ' + fmt(o.screenEnd) + ' from the alfresco', 'Posts 100 × 100 at ' + fmt(o.posts) + ', battens 50 × 25 at 500', ...(sc.fascia ? ['Fascia on top, level with the brick cap (2,820 above the pump slab)'] : [])], 'Provisional', '22, 23', 'Starts at the alfresco wall (Dad\'s record, 11 Dec 2026). The return and dogleg at the far end, thickness and groove size are not drawn yet. Engineering and approval still needed.');
   box(L.screen, 'cladding', G.screenX, G.screenX + P.claddingT, 0, o.screenEnd, sc.z0, sc.z1, 'clad', ci);
-  const px = G.screenX + P.claddingT + 25; let pi = 0;
-  for (let y = 0; y <= o.screenEnd - 100 + 1; y += o.posts) box(L.screen, 'post' + (++pi), px, px + 100, y, y + 100, T, sc.z1, 'steel', ci, { edges: false });
-  box(L.screen, 'post' + (++pi), px, px + 100, o.screenEnd - 100, o.screenEnd, T, sc.z1, 'steel', ci, { edges: false });
+  if (sc.fascia) box(L.screen, 'screenFascia', G.screenX - 5, G.screenX + P.claddingT, 0, o.screenEnd, sc.z1, sc.z1 + sc.fascia, 'clad', ci, { cast: false });      // PART 12: 15 fascia, top level with the brick cap
+  const px = G.screenX + P.claddingT + 25, ptop = sc.z1 + (sc.fascia || 0); let pi = 0;
+  for (let y = 0; y <= o.screenEnd - 100 + 1; y += o.posts) box(L.screen, 'post' + (++pi), px, px + 100, y, y + 100, T, ptop, 'steel', ci, { edges: false });
+  box(L.screen, 'post' + (++pi), px, px + 100, o.screenEnd - 100, o.screenEnd, T, ptop, 'steel', ci, { edges: false });
   for (let z = sc.z0 + 100, bi = 0; z + 50 <= sc.z1; z += 500) box(L.screen, 'batten' + (++bi), px - 25, px, 0, o.screenEnd, z, z + 50, 'steel', ci, { edges: false });
 
   // planting — plain shapes only, no schedule exists
@@ -450,17 +452,17 @@ function buildLabels(g, G, o) {
   const pl = G.pool, s = G.sauna, gr = G.grass, f = fmt;
   dim(g, [0, 1500], [pl.x0, 1500], '5,620', 260);
   dim(g, [0, 2500], [800, 2500], '800', 170); dim(g, [800, 2500], [3800, 2500], '3,000', 200); dim(g, [3800, 2500], [G.fenceX, 2500], f(G.fenceX - 3800), 170); dim(g, [G.fenceX, 2500], [pl.x0, 2500], f(o.fence), 170);
-  dim(g, [pl.x0, 5200], [pl.x1, 5200], '4,430', 300, 100); dim(g, [7800, pl.y0], [7800, pl.y1], '10,959 reported · 10,976 drawn', 300, 100);
-  dim(g, [9300, 0], [9300, pl.y0], '3,360', 220); dim(g, [11500, 0], [11500, pl.y1], '14,336', 260, 420);
-  dim(g, [9000, pl.y1], [9000, G.deckEdgeY], '3,200', 240, 420); dim(g, [12300, 0], [12300, G.deckEdgeY], '17,536', 260, 420, -1);
+  dim(g, [pl.x0, 5200], [pl.x1, 5200], '4,430', 300, 100); dim(g, [7800, pl.y0], [7800, pl.y1], f(pl.y1 - pl.y0), 300, 100);
+  dim(g, [9300, 0], [9300, pl.y0], f(pl.y0), 220); dim(g, [11500, 0], [11500, pl.y1], f(pl.y1), 260, 420);
+  dim(g, [9000, pl.y1], [9000, G.deckEdgeY], '3,200', 240, 420); dim(g, [12300, 0], [12300, G.deckEdgeY], f(G.deckEdgeY), 260, 420, -1);
   dim(g, [6500, G.deckEdgeY], [6500, G.fingerY], f(o.innerBed), 150); dim(g, [7400, G.fingerY], [7400, G.lawnY], '1,000', 170);
   dim(g, [gr.x1 + 250, gr.y0], [gr.x1 + 250, gr.y1], '9,540', 240, 400, -1); dim(g, [1466, G.wf.y + 1300], [3134, G.wf.y + 1300].map((v, i) => (i ? v : 2300 + G.wf.d / 2)), f(G.wf.d), 150);
   dim(g, [0, G.wf.y], [2300, G.wf.y], '2,300', 170, 420, -1);
-  dim(g, [-700, HW], [-700, G.grannyRear], '12,782 from house wall', 260, 3200);
+  dim(g, [-700, HW], [-700, G.grannyRear], f(G.grannyRear - HW) + ' from house wall', 260, 3200);
   dim(g, [1400, G.grannyRear], [1400, G.pavingEndY], f(o.paving), 220); dim(g, [-500, G.grannyRear], [-500, G.bedExtY], '4,659', 200);
   dim(g, [s.x0, s.y1 + 700], [s.x1, s.y1 + 700], '1,960', 200); dim(g, [s.x0 - 500, s.y0], [s.x0 - 500, s.y1], f(s.len), 200, 420, -1);
   dim(g, [s.x1, s.y0 - 400], [G.screenX, s.y0 - 400], '670', 150, 420, -1); dim(g, [s.x1, s.y0 - 1100], [G.boundaryX, s.y0 - 1100], '900', 150, 420, -1);
-  dim(g, [pl.x1, 12000], [G.deckR, 12000], '3,559 placeholder', 200, 420);
+  dim(g, [pl.x1, 12000], [G.deckR, 12000], f(G.deckR - pl.x1), 200, 420); dim(g, [pl.x1, 7000], [G.boundaryX, 7000], f(G.boundaryX - pl.x1) + ' to boundary', 200, 420);
   dim(g, [G.lid.x0, G.lid.y1 + 350], [G.lid.x1, G.lid.y1 + 350], '5,010 × 276 lid', 170, 420);
   dim(g, [G.fenceX0 + 500, HW], [G.fenceX0 + 500, G.fenceTurnY], '1,800', 150); dim(g, [G.fenceX, G.fenceTurnY + 350], [G.fenceX0, G.fenceTurnY + 350], '900', 150);
   dim(g, [G.screenX - 700, 0], [G.screenX - 700, o.screenEnd], 'Screen to ' + f(o.screenEnd), 240, 3300, -1);
@@ -523,7 +525,7 @@ export function measure(root) {
     'shed.slab': shedS.z1 - shedS.z0, 'shed.roofHigh': shed.z1 - shedS.z1, 'shed.roofLow': Math.min(...verts('shed').filter((v) => Math.abs(v[0] - shed.x1) < 1).map((v) => v[2]).filter((z) => z > shedS.z1 + 1)) - shedS.z1,
     'shed.w': shedS.x1 - shedS.x0, 'shed.d': shedS.y1 - shedS.y0, 'balcony.cantilever': bal.y1 - house.y1, 'balcony.width': bal.x1 - bal.x0,
     'curve.control': ctrl - rearEdge, 'curve.saunaClearance': clr,
-    'screen.height': clad.z1 - 30, 'screen.boardLength': clad.z1 - clad.z0, 'screen.clearance': clad.z0 - 30, 'screen.end': clad.y1 - alf.y1,
+    'screen.height': (bb('screenFascia') || clad).z1 - 30 /* overall top: the fascia when there is one (PART 12) */, 'screen.boardLength': clad.z1 - clad.z0, 'screen.clearance': clad.z0 - 30, 'screen.end': clad.y1 - alf.y1,
     'screen.postW': p1.x1 - p1.x0, 'screen.postD': p1.y1 - p1.y0, 'screen.battenH': b1.z1 - b1.z0, 'screen.battenD': b1.x1 - b1.x0, 'screen.battenSpacing': b2.z0 - b1.z0, 'screen.postSpacing': p2.cy - p1.cy,
   };
   for (const k in out) out[k] = Math.round(out[k] * 100) / 100;

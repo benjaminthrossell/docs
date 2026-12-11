@@ -2,9 +2,9 @@
 // The ?v= on app.js (in index.html), model.js and data.js must be the same everywhere and change with every edit: phones keep old copies of these files otherwise.
 import * as THREE from 'three';
 import { OrbitControls } from './vendor/OrbitControls.js';
-import { NAME, DEFAULTS, OPTIONS, REGISTER, MODEL_ONLY, QUESTIONS, CHATGPT_PROMPT, CARDS, fmt } from './data.js?v=2026-12-11a';
-import { build, setLook, views, measure, materials } from './model.js?v=2026-12-11a';
-import { Crowd } from './people.js?v=2026-12-11a';
+import { NAME, DEFAULTS, OPTIONS, REGISTER, MODEL_ONLY, QUESTIONS, CHATGPT_PROMPT, CARDS, fmt } from './data.js?v=2026-12-12a';
+import { build, setLook, views, measure, materials } from './model.js?v=2026-12-12a';
+import { Crowd } from './people.js?v=2026-12-12a';
 
 const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
 const M = 0.001, V = (x, y, z) => new THREE.Vector3(x * M, z * M, -y * M);
@@ -245,6 +245,40 @@ canvas.addEventListener('pointercancel', drUp); canvas.addEventListener('lostpoi
 canvas.addEventListener('gesturestart', (e) => e.preventDefault());      // iPhone Safari: two fingers never zoom the page
 canvas.addEventListener('pointerup', (e) => { if (drUp(e)) return; if (!down || e.pointerId !== down.id) return; const tap = !down.moved && !down.stk && sk.id === null && performance.now() - down.t < 500 && down.n === 1; down = null; if (!tap) return;
   tapAt(e.clientX, e.clientY); });
+// 11 Dec part 12nav: touch in the 3D views (Overview and the other orbit views), like a zoomed photo or a map. Before this, one finger spun the camera round the yard (three.js's own
+// one-finger orbit), so a thumb drag swung the whole view instead of moving it. Now: one finger grabs the ground and the spot under it stays under it; a flick coasts to a stop.
+// Two fingers: twist to turn the yard with your fingers, pinch to zoom, and the ground stays under them. Two fingers sliding up or down together tilt the view. The mouse keeps three.js's controls.
+orbit._onTouchStart = () => { }; orbit._onTouchMove = () => { };      // three.js no longer acts on fingers in these views; the mouse and wheel are unchanged
+const OT = { FAR: 150, FLICK: 90, VMAX: 60, DECIDE: 12, MIN: 1, MAX: 120 };      // FAR: m from the view's centre past which the ground is too near the horizon to grab; FLICK: ms read on lift; VMAX: fastest coast m/s; DECIDE: px before two fingers pick tilt or twist
+const ot = { f: new Map(), g0: null, two: null, hist: [], v: null, last: 0 }, otPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), otHit = new THREE.Vector3(), otSph = new THREE.Spherical();
+function otGround(cx, cy) {      // the ground (at the view centre's height) under a screen point, or null near or above the horizon
+  const r = canvas.getBoundingClientRect(); persp.updateMatrixWorld(); drRay.setFromCamera(new THREE.Vector2((cx - r.left) / r.width * 2 - 1, -((cy - r.top) / r.height) * 2 + 1), persp); otPlane.constant = -orbit.target.y;
+  if (!drRay.ray.intersectPlane(otPlane, otHit)) return null; return otHit.distanceTo(orbit.target) > OT.FAR ? null : otHit.clone(); }
+function otShift(d) { persp.position.add(d); orbit.target.add(d); persp.lookAt(orbit.target); persp.updateMatrixWorld(); }
+function otKeep(g0, cx, cy) { const h = otGround(cx, cy); if (!g0 || !h) return null; const d = g0.clone().sub(h); d.y = 0; if (d.length() > 25) d.setLength(25); otShift(d); return d; }      // move so g0 is under (cx, cy) again
+function otMid() { const [a, b] = [...ot.f.values()]; return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.hypot(b.x - a.x, b.y - a.y), ang: Math.atan2(b.y - a.y, b.x - a.x), ay: a.y, by: b.y }; }
+const otTouch = (e) => e.pointerType === 'touch' && st.mode === 'orbit';
+canvas.addEventListener('pointerdown', (e) => { if (!otTouch(e)) return; if (e.isPrimary) ot.f.clear(); if (ot.f.size >= 2) return; ot.f.set(e.pointerId, { x: e.clientX, y: e.clientY }); ot.v = null; ot.hist = [];
+  if (ot.f.size === 1) { ot.g0 = otGround(e.clientX, e.clientY); ot.two = null; } else { down = null; const m = otMid(); ot.two = { s: m, p: m, kind: '', g0: otGround(m.x, m.y) }; ot.g0 = null; } });      // a second finger is never a tap
+canvas.addEventListener('pointermove', (e) => { if (!ot.f.has(e.pointerId) || st.mode !== 'orbit') return; const q = ot.f.get(e.pointerId); q.x = e.clientX; q.y = e.clientY; const now = performance.now();
+  if (ot.f.size === 1) { if (down && !down.moved) return; if (!ot.g0) { ot.g0 = otGround(e.clientX, e.clientY); return; } const d = otKeep(ot.g0, e.clientX, e.clientY); if (d) { ot.hist.push([now, d.x, d.z]); while (ot.hist.length && now - ot.hist[0][0] > OT.FLICK) ot.hist.shift(); } if (st.view) { st.view = ''; markView(); } return; }
+  const t = ot.two; if (!t) return; const m = otMid();
+  if (!t.kind) { const dy1 = m.ay - t.s.ay, dy2 = m.by - t.s.by, moved = Math.max(Math.abs(m.x - t.s.x), Math.abs(m.y - t.s.y), Math.abs(m.d - t.s.d)); let da = m.ang - t.s.ang; if (da > Math.PI) da -= 2 * Math.PI; if (da < -Math.PI) da += 2 * Math.PI;
+    if (moved < OT.DECIDE && Math.abs(da) < 0.12) return; t.kind = Math.sign(dy1) === Math.sign(dy2) && Math.abs(m.y - t.s.y) > 2 * Math.abs(m.x - t.s.x) && Math.abs(m.d - t.s.d) < OT.DECIDE && Math.abs(da) < 0.12 ? 'tilt' : 'map'; t.p = t.s; }      // both fingers up or down together: tilt; anything else: twist, pinch and drag
+  if (t.kind === 'tilt') { const off = persp.position.clone().sub(orbit.target); otSph.setFromVector3(off); otSph.phi = Math.max(0.05, Math.min(orbit.maxPolarAngle, otSph.phi - (m.y - t.p.y) * Math.PI / stage.clientHeight)); off.setFromSpherical(otSph); persp.position.copy(orbit.target).add(off); persp.lookAt(orbit.target); }
+  else { const g = t.g0; if (g) { let da = m.ang - t.p.ang; if (da > Math.PI) da -= 2 * Math.PI; if (da < -Math.PI) da += 2 * Math.PI; const ax = new THREE.Vector3(0, 1, 0);      // turn and zoom about the ground under the fingers, then put that ground back under them
+      persp.position.sub(g).applyAxisAngle(ax, da).add(g); orbit.target.sub(g).applyAxisAngle(ax, da).add(g);
+      const dist = persp.position.distanceTo(orbit.target), k = Math.max(OT.MIN / dist, Math.min(OT.MAX / dist, m.d > 0 ? t.p.d / m.d : 1)); persp.position.sub(g).multiplyScalar(k).add(g); orbit.target.sub(g).multiplyScalar(k).add(g); orbit.target.y = g.y;
+      persp.lookAt(orbit.target); otKeep(g, m.x, m.y); } else t.g0 = otGround(m.x, m.y); }
+  t.p = m; if (st.view) { st.view = ''; markView(); } });
+function otUp(e) { if (!ot.f.has(e.pointerId)) return; ot.f.delete(e.pointerId);
+  if (ot.f.size === 1) { const [q] = [...ot.f.values()]; ot.two = null; ot.g0 = otGround(q.x, q.y); ot.hist = []; return; }      // back to one finger: it drags on from where it is, no jump
+  if (!ot.f.size) { const now = performance.now(), hs = ot.hist.filter((h) => now - h[0] <= OT.FLICK);      // a flick: still moving when lifted, so the view coasts on and eases to a stop
+    if (e.type === 'pointerup' && !ot.two && hs.length >= 2 && now - hs[hs.length - 1][0] < 40) { const span = Math.max(16, now - hs[0][0] + 16) / 1000, vx = hs.reduce((s, h) => s + h[1], 0) / span, vz = hs.reduce((s, h) => s + h[2], 0) / span, v = Math.hypot(vx, vz), c = v > OT.VMAX ? OT.VMAX / v : 1; if (v > 0.5) { ot.v = [vx * c, vz * c]; ot.last = now; } }
+    ot.two = null; ot.g0 = null; ot.hist = []; } }
+for (const t of ['pointerup', 'pointercancel']) canvas.addEventListener(t, otUp); canvas.addEventListener('lostpointercapture', (e) => { if (ot.f.has(e.pointerId) && e.pointerType === 'touch' && !e.buttons) otUp(e); });
+function otStep() { if (!ot.v || st.mode !== 'orbit' || ot.f.size) { if (st.mode !== 'orbit') ot.v = null; return; } const now = performance.now(), dt = Math.min(0.05, (now - ot.last) / 1000); ot.last = now;      // the coast after a flick
+  otShift(new THREE.Vector3(ot.v[0] * dt, 0, ot.v[1] * dt)); const k = Math.exp(-dt * 4); ot.v = [ot.v[0] * k, ot.v[1] * k]; if (Math.hypot(...ot.v) < 0.05) ot.v = null; }
 function tapAt(x, y) {          // one tap on the picture. With the panel open it only shuts the panel.
   if (!$('#panel').hidden) { closePanel(); return; }
   if (wkGlideTap(x, y)) return;
@@ -388,7 +422,7 @@ const fid = (i) => i.name.replace(/ \d+ of \d+/, ''), showName = (i) => i.name.r
 const SIZES = {
   'Swimming pool (existing, fixed)': [[0, ['pool.width']], [1, ['pool.length', null]], [4, ['pool.deepFromAlfresco']], [5, ['pool.fromGarage']], [2, ['pool.deep']], [3, ['pool.shallow']]],
   'Ipe hardwood deck': [[1, ['deck.rearDepth', 'deck.rearEdge']], [0, ['deck.aboveBeam']], [5, ['deck.longWidth']], [2, ['deck.projection', 'deck.toGlass']]],
-  'Blanket-box lid (anodised aluminium)': [[0, ['lid.width', 'lid.depth']], [1, ['lid.setback']], [2, ['lid.projection']], [3, ['lid.timberBeyond']]],
+  'Blanket-box lid (Ipe-clad)': [[0, ['lid.width', 'lid.depth']], [1, ['lid.setback']], [2, ['lid.projection']], [3, ['lid.timberBeyond']]],
   'Garage and granny flat': [[0, ['garage.height']], [1, ['granny.rearFromHouseWall']], [2, ['pool.fromGarage']]],
   'Shower recess (existing)': [[0, ['shower.width']]], 'House (kitchen side)': [[0, ['house.wallPastAlfresco']]], 'Alfresco and house': [[0, ['alfresco.height']]],
   'Travertine: deep end and poolside path': [[1, ['fence.offset']], [0, ['trav.thickness']], [2, ['path.external']]],
@@ -757,7 +791,7 @@ function fromLink() { if (qs.get('at')) applyAt(qs.get('at')); else if (qs.get('
 fromLink();
 if ((qs.get('at') || qs.get('cam')) && !qs.get('check') && !qs.get('shot')) { const mo = new MutationObserver(() => { if (!document.body.classList.contains('pre')) { mo.disconnect(); fromLink(); } }); mo.observe(document.body, { attributes: true, attributeFilter: ['class'] }); }     // the opening fly-in moves the camera: put the linked view back when it lands
 addEventListener('resize', size); if (window.visualViewport) visualViewport.addEventListener('resize', layout); if (document.fonts) document.fonts.ready.then(layout);
-function tick() { walkStep(); if (document.body.classList.contains('pre')) { crowd.inner.visible = st.mode !== 'plan'; crowd.last = null; } else crowd.update(performance.now() / 1000, st.mode === 'plan');      /* 11 Dec part 9nav: the people stand still behind the opening (Loading, Enter, the colour spread) and start walking when it lands, so they never jump */ if (st.mode === 'orbit') orbit.update(); else if (st.mode === 'plan') planCtl.update(); fitNear();
+function tick() { walkStep(); if (document.body.classList.contains('pre')) { crowd.inner.visible = st.mode !== 'plan'; crowd.last = null; } else crowd.update(performance.now() / 1000, st.mode === 'plan');      /* 11 Dec part 9nav: the people stand still behind the opening (Loading, Enter, the colour spread) and start walking when it lands, so they never jump */ if (st.mode === 'orbit') { otStep(); } if (st.mode === 'orbit') orbit.update(); else if (st.mode === 'plan') planCtl.update(); fitNear();
   const u = st.mode === 'plan' ? (ortho.top - ortho.bottom) / ortho.zoom / stage.clientHeight : 2 * Math.tan(persp.fov * Math.PI / 360) / stage.clientHeight; for (const o of tapeGroup.children) if (o.isSprite) o.scale.setScalar(o.userData.px * u);
   fitLabels();
   renderer.render(scene, camera); }
@@ -1032,7 +1066,7 @@ async function selftest() {
     ok('copy link round trip: plan', st.mode === 'plan' && near(p1.p, p2.p) && Math.abs(p1.z - p2.z) < 1e-4, l3);
     ok('link carries camera, stop, options and layers', /[?&]at=o,/.test(l1) && /look=flat/.test(l1) && /opt=fence:1100/.test(l1) && /hide=sauna/.test(l1) && /labels=1/.test(l1) && /at=w,/.test(l2) && /at=p,/.test(l3));
     st.eye = 1600; $('#eye').value = 1600; $('#eyeOut').textContent = '1,600mm'; go('overview'); await wait(60);
-    st.names = true; notes(); const t = nameTags(), big = renderBig(1200); ok('names switch labels the main parts', t.length >= 8 && ['Pool', 'Sauna', 'Lawn', 'Rear deck 3,200', 'Screen 3,000 high'].every((n) => t.some((x) => x.text === n)) && noteGroup.children.length > 0, t.map((x) => x.text).join(' | '));
+    st.names = true; notes(); const t = nameTags(), big = renderBig(1200); ok('names switch labels the main parts', t.length >= 8 && ['Pool', 'Sauna', 'Lawn', 'Rear deck 3,200', 'Screen 2,940 high'].every((n) => t.some((x) => x.text === n)) && noteGroup.children.length > 0, t.map((x) => x.text).join(' | '));
     st.names = false; notes(); ok('names off by default', nameTags().length > 0 && noteGroup.children.length === 0 && !qs.get('names')); }
   ok('sun is locked at start', st.sun === null && !$('#sunLocked').hidden && $('[data-val="sun"]').textContent === 'Locked'); open('sun'); click('sun-unlock'); ok('sun unlocks only by his own compass', st.sun && !$('#sunOpen').hidden && $('[data-val="sun"]').textContent === 'Set'); await wait(); ok('option choices carry units', $('[data-t="opt-fence-970"]').textContent === '970mm' && $('[data-t="opt-boards-2700"] .n').textContent === '2,700mm from 300mm up' && $('[data-t="opt-boards-2700"] .sub').textContent === 'Current planning intention' && $('[data-t="opt-sauna-adv"]').textContent === 'Advertised');
   ok('compass picker is 44 tall', $('#bearing').getBoundingClientRect().height >= 43.5, `${$('#bearing').getBoundingClientRect().height}`);
@@ -1220,6 +1254,18 @@ async function selftest() {
     st.yaw += Math.PI; walkCam(); const j2 = await walkFor(() => wkWater(st.pos[0], st.pos[1]) == null), g2 = wkGround(st.pos[0], st.pos[1], wz);
     ok('pool: turn round and walk back out; you are on the paving at full eye height again, rising smoothly over more than half a second', wkWater(st.pos[0], st.pos[1]) == null && !!g2 && Math.abs(eye() - (g2.z + st.eye)) < 40 && j2 >= 600, `eye ${Math.round(eye())}, ground ${g2 && Math.round(g2.z)}, rise took ${j2}ms, at ${st.pos.map(Math.round)}`);
     st.pitch = 0; touchUI = t0; drClear(); go('alfresco'); walkStep(); }
+  // part 12nav: touch in Overview (the view the page opens on) moves like a zoomed photo: one finger keeps the ground under it, two fingers twist to turn, pinch to zoom, slide together to tilt
+  { const tpe = (type, id, x, y) => canvas.dispatchEvent(new PointerEvent(type, { pointerId: id, pointerType: 'touch', isPrimary: id === 41, clientX: x, clientY: y, buttons: type === 'pointerup' ? 0 : 1, bubbles: true, cancelable: true }));
+    const az = () => { const o = persp.position.clone().sub(orbit.target); return Math.atan2(o.x, o.z); }, pol = () => { const o = persp.position.clone().sub(orbit.target); return Math.acos(o.y / o.length()); }, dist = () => persp.position.distanceTo(orbit.target);
+    const r = canvas.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height * 0.6; ot.v = null; go('overview'); closePanel(); hideCard(); await wait(100); orbit.update();
+    const a0 = az(), p0 = pol(), g = otGround(cx, cy); tpe('pointerdown', 41, cx, cy); for (let k = 1; k <= 8; k++) tpe('pointermove', 41, cx + 6 * k, cy + 5 * k); const h = otGround(cx + 48, cy + 40); await wait(150); tpe('pointerup', 41, cx + 48, cy + 40); await wait(60);
+    ok('overview, one finger: the drag moves the view, not spins it; the ground under the finger stays under it (within 0.05m)', !!g && !!h && g.distanceTo(h) < 0.05 && Math.abs(az() - a0) < 1e-6 && Math.abs(pol() - p0) < 1e-6 && $('#card').hidden && st.mode === 'orbit', `off ${g && h ? g.distanceTo(h).toFixed(3) : 'none'}m, turned ${(az() - a0).toFixed(4)}, card ${!$('#card').hidden}`);
+    const ring = (ang, rad) => [[cx - Math.cos(ang) * rad, cy - Math.sin(ang) * rad], [cx + Math.cos(ang) * rad, cy + Math.sin(ang) * rad]], twist = async (pts) => { tpe('pointerdown', 41, ...pts[0][0]); tpe('pointerdown', 42, ...pts[0][1]); for (const [a, b] of pts.slice(1)) { tpe('pointermove', 41, ...a); tpe('pointermove', 42, ...b); } const e = pts[pts.length - 1]; tpe('pointerup', 42, ...e[1]); tpe('pointerup', 41, ...e[0]); await wait(60); };
+    const a1 = az(), gm = otGround(cx, cy); await twist([0, 1, 2, 3, 4, 5, 6].map((k) => ring(0.05 * k, 80))); const turned = az() - a1, gm2 = otGround(cx, cy);
+    ok('overview, two fingers: a clockwise twist turns the yard clockwise with them (0.3 rad), the ground between the fingers stays put, and it is never a tap', Math.abs(turned - 0.3) < 0.02 && !!gm && !!gm2 && gm.distanceTo(gm2) < 0.05 && $('#card').hidden, `turned ${turned.toFixed(3)}, moved ${gm && gm2 ? gm.distanceTo(gm2).toFixed(3) : 'none'}m`);
+    const d0 = dist(); await twist([1, 1.2, 1.4, 1.6, 1.8, 2].map((s) => ring(0.3, 60 * s))); const d1 = dist(); ok('overview, pinch: spreading two fingers to twice as far apart zooms in to half the distance', Math.abs(d1 / d0 - 0.5) < 0.02, `${d0.toFixed(2)} to ${d1.toFixed(2)}m`);
+    const p1 = pol(); await twist([0, 1, 2, 3, 4, 5].map((k) => [[cx - 50, cy - 100 + 12 * k], [cx + 50, cy - 100 + 12 * k]])); ok('overview, two fingers slid down together tilt the view to look more straight down', pol() < p1 - 0.05, `${p1.toFixed(3)} to ${pol().toFixed(3)}`);
+    go('overview'); }
     go('overview'); await wait(100);
     let nav = Object.getOwnPropertyDescriptor(navigator, 'standalone'), seen0 = null; try { seen0 = localStorage.getItem('cards-seen'); localStorage.removeItem('cards-seen'); } catch (e) { /* no storage */ }
     const wasForced = qs.get('cards') === '1'; Object.defineProperty(navigator, 'standalone', { value: true, configurable: true });
